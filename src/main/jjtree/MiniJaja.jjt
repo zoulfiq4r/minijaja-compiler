@@ -1,0 +1,35 @@
+options {
+  MULTI = true;
+  STATIC = false;
+}
+
+PARSER_BEGIN(MiniJajaParser)
+package fr.ufrst.mlinfo.gl.amohamm2.parser;
+public class MiniJajaParser {}
+PARSER_END(MiniJajaParser)
+
+SKIP : { " " | "\t" | "\n" | "\r" }
+
+TOKEN : {
+  < PLUS : "+" > 
+| < MINUS : "-" >
+| < NOMBRE : (["0"-"9"])+ >
+}
+
+SimpleNode parse() : {}
+{
+  Exp2() <EOF> { return jjtThis; }
+}
+
+void Exp2() #void : {}
+{
+  Terme() (
+    <PLUS> Terme() #Plus(2)
+  | <MINUS> Terme() #Moins(2)
+  )*
+}
+
+void Terme() #void : { Token t; }
+{
+  t=<NOMBRE> { jjtThis.jjtSetValue(Integer.parseInt(t.image)); } #Nbre
+}
