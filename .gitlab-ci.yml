@@ -12,5 +12,8 @@ cache:
 build-job:
   stage: build
   image: docker.io/library/maven:3.9.16-eclipse-temurin-25
+  before_script:
+    - chmod +x ./maven-settings.sh
+    - ./maven-settings.sh
   script:
     - mvn $MAVEN_CLI_OPTS clean compile
