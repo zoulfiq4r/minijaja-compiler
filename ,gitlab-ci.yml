@@ -1,0 +1,16 @@
+stages:
+  - build
+
+variables:
+  MAVEN_CLI_OPTS: --batch-mode --errors --fail-at-end
+  MAVEN_OPTS: -Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository
+
+cache:
+  paths:
+    - .m2/repository/
+
+build-job:
+  stage: build
+  image: docker.io/library/maven:3.9.16-eclipse-temurin-25
+  script:
+    - mvn $MAVEN_CLI_OPTS clean compile
