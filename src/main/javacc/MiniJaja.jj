@@ -1,0 +1,121 @@
+options {
+  STATIC = false;
+}
+
+PARSER_BEGIN(MiniJaja)
+package fr.amv.minijaja;
+
+public class MiniJaja {
+}
+PARSER_END(MiniJaja)
+
+SKIP : {
+    " "
+  | "\t"
+  | "\r"
+  | "\n"
+}
+
+TOKEN : {
+    < INTEGER: ( ["0"-"9"] )+ >
+  | < TRUE: "true" >
+  | < FALSE: "false" >
+  | < INT: "int" >
+  | < PRINT: "print" >
+  | < IDENTIFIER: ["a"-"z", "A"-"Z", "_"] ( ["a"-"z", "A"-"Z", "0"-"9", "_"] )* >
+  | < PLUS: "+" >
+  | < MINUS: "-" >
+  | < MULTIPLY: "*" >
+  | < DIVIDE: "/" >
+  | < ASSIGN: "=" >
+  | < SEMICOLON: ";" >
+  | < LEFT_PAREN: "(" >
+  | < RIGHT_PAREN: ")" >
+}
+
+void Start() : {}
+{
+    Expression() <EOF>
+}
+
+fr.amv.minijaja.parser.MiniJajaProgram parseProgram() :
+{
+    fr.amv.minijaja.parser.MiniJajaProgram program;
+}
+{
+    program=Program() <EOF> { return program; }
+}
+
+fr.amv.minijaja.parser.MiniJajaProgram Program() :
+{
+    fr.amv.minijaja.parser.MiniJajaProgram program;
+    java.util.List<fr.amv.minijaja.parser.MiniJajaProgram.Statement> statements =
+        new java.util.ArrayList<fr.amv.minijaja.parser.MiniJajaProgram.Statement>();
+    fr.amv.minijaja.parser.MiniJajaProgram.Statement statement;
+}
+{
+    (statement=Statement() { statements.add(statement); })*
+    { program = new fr.amv.minijaja.parser.MiniJajaProgram(statements); return program; }
+}
+
+fr.amv.minijaja.parser.MiniJajaProgram.Statement Statement() :
+{
+    Token name;
+    fr.amv.minijaja.parser.MiniJajaProgram.Expression expression;
+}
+{
+    <INT> name=<IDENTIFIER> <ASSIGN> expression=ArithmeticExpression() <SEMICOLON>
+    { return new fr.amv.minijaja.parser.MiniJajaProgram.Declaration(name.image, expression); }
+  |
+    name=<IDENTIFIER> <ASSIGN> expression=ArithmeticExpression() <SEMICOLON>
+    { return new fr.amv.minijaja.parser.MiniJajaProgram.Assignment(name.image, expression); }
+  |
+    <PRINT> <LEFT_PAREN> expression=ArithmeticExpression() <RIGHT_PAREN> <SEMICOLON>
+    { return new fr.amv.minijaja.parser.MiniJajaProgram.Print(expression); }
+}
+
+fr.amv.minijaja.parser.MiniJajaProgram.Expression ArithmeticExpression() :
+{
+    fr.amv.minijaja.parser.MiniJajaProgram.Expression expression;
+    fr.amv.minijaja.parser.MiniJajaProgram.Expression right;
+    Token operator;
+}
+{
+    expression=ArithmeticOperand()
+    (operator=<PLUS> right=ArithmeticOperand()
+        { expression = new fr.amv.minijaja.parser.MiniJajaProgram.BinaryExpression(
+            expression, operator.image, right); }
+      |
+      operator=<MINUS> right=ArithmeticOperand()
+        { expression = new fr.amv.minijaja.parser.MiniJajaProgram.BinaryExpression(
+            expression, operator.image, right); }
+    )*
+    { return expression; }
+}
+
+fr.amv.minijaja.parser.MiniJajaProgram.Expression ArithmeticOperand() :
+{
+    Token integer;
+    Token identifier;
+}
+{
+    integer=<INTEGER> { return new fr.amv.minijaja.parser.MiniJajaProgram.Number(
+        Integer.parseInt(integer.image)); }
+  |
+    identifier=<IDENTIFIER> { return new fr.amv.minijaja.parser.MiniJajaProgram.Variable(identifier.image); }
+}
+
+void Expression() : {}
+{
+    Operand() (Operator() Operand())*
+}
+
+void Operand() : {}
+{
+    <INTEGER> | <IDENTIFIER> | <TRUE> | <FALSE>
+}
+
+void Operator() : {}
+{
+    <PLUS> | <MINUS> | <MULTIPLY> | <DIVIDE>
+}
