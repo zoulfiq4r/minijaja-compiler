@@ -6,15 +6,12 @@ import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.MemoryException;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.MiniJajaParser;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.ParseException;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.SimpleNode;
-import fr.ufrst.mlinfo.gl.amohamm2.parser.Token;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.TokenMgrError;
 
 import java.io.IOException;
 import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public class MiniJajaService {
     private SimpleNode compiled;
@@ -58,22 +55,17 @@ public class MiniJajaService {
 
         // Otherwise attempt pure AST expression parse
         try {
-            compiled = new MiniJajaParser(new StringReader(source)).parse();
-        } catch (TokenMgrError e) {
-            int[] pos = lexicalPosition(e.getMessage());
-            throw new MiniJajaException(MiniJajaException.Kind.UNKNOWN_INSTRUCTION,
-                    "Unknown instruction at line " + pos[0] + ", column " + pos[1] + ".",
-                    pos[0], pos[1]);
-        } catch (ParseException e) {
-            Token t = (e.currentToken != null) ? e.currentToken.next : null;
-            if (t == null) {
-                throw new MiniJajaException("Malformed instruction.");
+            compiled = new MiniJajaParser(new StringReader(this.sourceCode)).parse();
+        } catch (ParseException | TokenMgrError e) {
+            // Check if the expression contains undeclared variables (like "y + 10")
+            try {
+                validateMemoryProgram(this.sourceCode);
+                isMemoryProgram = true;
+            } catch (MemoryException me) {
+                throw new MiniJajaException("Program error: " + me.getMessage());
+            } catch (Exception ignored) {
+                throw new MiniJajaException("Syntax error: " + e.getMessage());
             }
-            String found = (t.kind == 0) ? "end of program" : "'" + t.image + "'";
-            throw new MiniJajaException(MiniJajaException.Kind.MALFORMED_INSTRUCTION,
-                    "Malformed instruction at line " + t.beginLine + ", column " + t.beginColumn
-                            + ": unexpected " + found + ".",
-                    t.beginLine, t.beginColumn);
         }
     }
 
@@ -158,10 +150,5 @@ public class MiniJajaService {
                trimmed.startsWith("write(") ||
                trimmed.startsWith("writeln(") ||
                (trimmed.contains("=") && !trimmed.contains("=="));
-    private static int[] lexicalPosition(String message) {
-        Matcher m = Pattern.compile("line (\\d+), column (\\d+)").matcher(message);
-        return m.find()
-                ? new int[] { Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)) }
-                : new int[] { -1, -1 };
     }
 }
