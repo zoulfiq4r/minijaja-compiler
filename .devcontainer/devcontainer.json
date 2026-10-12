@@ -1,0 +1,30 @@
+{
+    "build": {
+        "dockerfile": "Dockerfile",
+        "args": {
+            "MAVEN_VERSION": "3.9.16",
+            "JAVA_VERSION": "25"
+        }
+    },
+    "workspaceFolder": "/workspace",
+    "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
+    "mounts": [
+        "source=maven-cache,target=/root/.m2,type=volume",
+        "source=${localEnv:HOME}/.gitconfig,target=/root/.gitconfig,type=bind"
+    ],
+    "remoteEnv": {
+        "MAVEN_MASTER_PASSWORD": "${localEnv:MAVEN_MASTER_PASSWORD}",
+        "MAVEN_ENT_PASSWORD": "${localEnv:MAVEN_ENT_PASSWORD}",
+        "MAVEN_ENT_USERNAME": "${localEnv:MAVEN_ENT_USERNAME}"
+    },
+    "postCreateCommand": "bash /workspace/maven-settings.sh",
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "vscjava.vscode-Pjava-pack"
+            ]
+        }
+    }
+
+
+}
