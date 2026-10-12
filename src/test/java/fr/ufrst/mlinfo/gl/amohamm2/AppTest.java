@@ -5,6 +5,9 @@ import fr.ufrst.mlinfo.gl.amohamm2.parser.SimpleNode;
 import org.junit.jupiter.api.Test;
 import java.io.ByteArrayInputStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+
 
 public class AppTest {
 
@@ -28,5 +31,29 @@ public class AppTest {
     @Test
     public void testChainedOperations() throws Exception {
         assertEquals(15, evaluateExpression("10 + 8 - 3"));
+    }
+    
+    @Test
+    public void testMultiplication() throws Exception {
+        assertEquals(12, evaluateExpression("3 * 4"));
+    }
+
+    @Test
+    public void testDivision() throws Exception {
+        assertEquals(5, evaluateExpression("20 / 4"));
+    }
+
+    @Test
+    public void testDivisionByZero() {
+        Exception exception = assertThrows(ArithmeticException.class, () -> {
+            evaluateExpression("10 / 0");
+        });
+        assertEquals("Division by zero error", exception.getMessage());
+    }
+
+    @Test
+    public void testMathematicalPrecedence() throws Exception {
+        // Verifies that multiplication happens before addition: 2 + (3 * 4) = 14
+        assertEquals(14, evaluateExpression("2 + 3 * 4"));
     }
 }
