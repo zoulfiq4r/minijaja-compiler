@@ -32,4 +32,30 @@ public class MiniJajaServiceTest {
     void invalidSyntaxGivesError() {
         assertThrows(MiniJajaException.class, () -> new MiniJajaService().compile("5 +"));
     }
+
+    @Test
+    void typeMismatchGivesClearError() {
+        MiniJajaException ex = assertThrows(MiniJajaException.class, () -> new MiniJajaService().compile("int x = true;"));
+        assertTrue(ex.getMessage().contains("Type mismatch for variable 'x'"));
+    }
+
+    @Test
+    void undeclaredVariableAccessGivesClearError() {
+        MiniJajaException ex = assertThrows(MiniJajaException.class, () -> new MiniJajaService().compile("y + 10"));
+        assertTrue(ex.getMessage().contains("Variable 'y' is not declared"));
+    }
+
+    @Test
+    void printStatementOutputsResult() throws Exception {
+        MiniJajaService s = new MiniJajaService();
+        s.compile("print(true || false);");
+        assertEquals("true", s.execute());
+    }
+
+    @Test
+    void programWithVariablesAndPrintOutputsResult() throws Exception {
+        MiniJajaService s = new MiniJajaService();
+        s.compile("int a = 10;\nint b = 20;\nprint(a + b);");
+        assertEquals("30", s.execute());
+    }
 }
