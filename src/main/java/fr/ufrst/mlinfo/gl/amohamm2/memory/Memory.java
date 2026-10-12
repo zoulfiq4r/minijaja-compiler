@@ -412,6 +412,59 @@ public class Memory {
         return !getBooleanValue(id);
     }
 
+   
+    /**
+     * Executes the logical AND instruction on the top two elements of the stack:
+     * pops v2, pops v1, pushes (v1 && v2).
+     */
+    public void and() {
+        if (stack.size() < 2) {
+            throw new MemoryException("Cannot perform 'and': VM stack needs at least 2 values");
+        }
+        Quadruplet q2 = depiler();
+        Quadruplet q1 = depiler();
+        boolean b1 = toBoolean(q1.getVal());
+        boolean b2 = toBoolean(q2.getVal());
+        empiler(new Quadruplet("temp", b1 && b2, Nature.VAR, Type.BOOLEAN));
+    }
+
+    /**
+     * Executes the logical OR instruction on the top two elements of the VM stack:
+     * pops v2, pops v1, pushes (v1 || v2).
+     */
+    public void or() {
+        if (stack.size() < 2) {
+            throw new MemoryException("Cannot perform 'or': VM stack needs at least 2 values");
+        }
+        Quadruplet q2 = depiler();
+        Quadruplet q1 = depiler();
+        boolean b1 = toBoolean(q1.getVal());
+        boolean b2 = toBoolean(q2.getVal());
+        empiler(new Quadruplet("temp", b1 || b2, Nature.VAR, Type.BOOLEAN));
+    }
+
+    /**
+     * Executes the logical NOT instruction on the top element of the VM stack:
+     * pops v, pushes (!v).
+     */
+    public void not() {
+        if (stack.isEmpty()) {
+            throw new MemoryException("Cannot perform 'not': VM stack is empty");
+        }
+        Quadruplet q = depiler();
+        boolean b = toBoolean(q.getVal());
+        empiler(new Quadruplet("temp", !b, Nature.VAR, Type.BOOLEAN));
+    }
+
+    private boolean toBoolean(Object val) {
+        if (val instanceof Boolean b) {
+            return b;
+        } else if (val instanceof Integer i) {
+            return i != 0;
+        }
+        throw new TypeMismatchException("Cannot interpret value as boolean: " + val);
+    }
+
     // ---------------------------------------------------------
     // General Utilities
     // ---------------------------------------------------------
