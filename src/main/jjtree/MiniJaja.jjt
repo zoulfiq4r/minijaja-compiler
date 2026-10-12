@@ -15,19 +15,29 @@ TOKEN : {
 | < MINUS : "-" >
 | < MULT : "*" >
 | < DIV : "/" >
+| < AND : "&&" >
+| < OR : "||" >
+| < TRUE : "true" >
+| < FALSE : "false" >
 | < NOMBRE : (["0"-"9"])+ >
 }
 
 SimpleNode parse() : {}
 {
-  Exp2() <EOF> { return jjtThis; }
+  ExpOr() <EOF> { return jjtThis; }
 }
 
-void Exp1() #void : {}
+void ExpOr() #void : {}
 {
-  Terme() (
-    <MULT> Terme() #Mult(2)
-  | <DIV> Terme() #Div(2)
+  ExpAnd() (
+    <OR> ExpAnd() #Or(2)
+  )*
+}
+
+void ExpAnd() #void : {}
+{
+  Exp2() (
+    <AND> Exp2() #And(2)
   )*
 }
 
@@ -39,7 +49,18 @@ void Exp2() #void : {}
   )*
 }
 
+void Exp1() #void : {}
+{
+  Terme() (
+    <MULT> Terme() #Mult(2)
+  | <DIV> Terme() #Div(2)
+  )*
+}
+
 void Terme() #void : { Token t; }
 {
   t=<NOMBRE> { jjtThis.jjtSetValue(Integer.parseInt(t.image)); } #Nbre
+| <TRUE> { jjtThis.jjtSetValue(1); } #True
+| <FALSE> { jjtThis.jjtSetValue(0); } #False
+| "(" ExpOr() ")"
 }

@@ -94,18 +94,7 @@ public class MemoryEvaluator {
             return !b;
         }
 
-        // Boolean AND (&&)
-        if (trimmed.contains("&&")) {
-            String[] parts = trimmed.split("&&", 2);
-            Object left = evaluate(parts[0], memory);
-            Object right = evaluate(parts[1], memory);
-            if (left instanceof Boolean b1 && right instanceof Boolean b2) {
-                return b1 && b2;
-            }
-            throw new TypeMismatchException("Operands for '&&' must be boolean");
-        }
-
-        // Boolean OR (||)
+        // Boolean OR (||) - evaluated first for lower precedence
         if (trimmed.contains("||")) {
             String[] parts = trimmed.split("\\|\\|", 2);
             Object left = evaluate(parts[0], memory);
@@ -114,6 +103,17 @@ public class MemoryEvaluator {
                 return b1 || b2;
             }
             throw new TypeMismatchException("Operands for '||' must be boolean");
+        }
+
+        // Boolean AND (&&) - higher precedence than ||
+        if (trimmed.contains("&&")) {
+            String[] parts = trimmed.split("&&", 2);
+            Object left = evaluate(parts[0], memory);
+            Object right = evaluate(parts[1], memory);
+            if (left instanceof Boolean b1 && right instanceof Boolean b2) {
+                return b1 && b2;
+            }
+            throw new TypeMismatchException("Operands for '&&' must be boolean");
         }
 
         // Single identifier lookup
