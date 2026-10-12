@@ -32,4 +32,26 @@ public class MiniJajaServiceTest {
     void invalidSyntaxGivesError() {
         assertThrows(MiniJajaException.class, () -> new MiniJajaService().compile("5 +"));
     }
+
+    @Test
+    void unknownInstructionIsReported() {
+        MiniJajaException e = assertThrows(MiniJajaException.class,
+                () -> new MiniJajaService().compile("ABC;"));
+        assertEquals(MiniJajaException.Kind.UNKNOWN_INSTRUCTION, e.getKind());
+        assertEquals(1, e.getLine());
+        assertEquals(1, e.getColumn());
+    }
+
+    @Test
+    void malformedInstructionIsReportedAndNotExecuted() {
+        MiniJajaService s = new MiniJajaService();
+        MiniJajaException e = assertThrows(MiniJajaException.class, () -> s.compile("5 +"));
+        assertEquals(MiniJajaException.Kind.MALFORMED_INSTRUCTION, e.getKind());
+        assertThrows(MiniJajaException.class, s::execute);
+    }
+
+    @Test
+    void validProgramReportsNoError() {
+        assertDoesNotThrow(() -> new MiniJajaService().compile("5 + 2"));
+    }
 }
