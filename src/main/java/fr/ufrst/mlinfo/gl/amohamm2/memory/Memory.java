@@ -466,6 +466,28 @@ public class Memory {
     }
 
     // ---------------------------------------------------------
+    // Program Output (Print / Write operations)
+    // ---------------------------------------------------------
+
+    private final List<String> outputLog = new ArrayList<>();
+
+    public void print(Object value) {
+        outputLog.add(String.valueOf(value));
+    }
+
+    public List<String> getOutputLog() {
+        return Collections.unmodifiableList(outputLog);
+    }
+
+    public String getPrintedOutput() {
+        return String.join("\n", outputLog);
+    }
+
+    public void clearOutputLog() {
+        outputLog.clear();
+    }
+
+    // ---------------------------------------------------------
     // General Utilities
     // ---------------------------------------------------------
 
@@ -480,6 +502,7 @@ public class Memory {
     public void clear() {
         stack.clear();
         scopeMarkers.clear();
+        outputLog.clear();
     }
 
     public List<Quadruplet> getStackSnapshot() {

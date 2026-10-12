@@ -6,58 +6,86 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Utility to evaluate expressions and execute statements that declare and use
- * integer and boolean variables stored in Memory.
+ * Utility to evaluate expressions and execute statements that declare, use,
+ * and print integer and boolean variables stored in Memory.
  */
 public class MemoryEvaluator {
 
-    private static final Pattern INT_DECL_WITH_VAL = Pattern.compile("^\\s*int\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*(-?[0-9]+)\\s*;?\\s*$");
-    private static final Pattern INT_DECL_EMPTY = Pattern.compile("^\\s*int\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*;?\\s*$");
-    private static final Pattern BOOL_DECL_WITH_VAL = Pattern.compile("^\\s*boolean\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*(true|false)\\s*;?\\s*$");
-    private static final Pattern BOOL_DECL_EMPTY = Pattern.compile("^\\s*boolean\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*;?\\s*$");
-    private static final Pattern ASSIGNMENT = Pattern.compile("^\\s*([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*(.+?)\\s*;?\\s*$");
+    // Regex patterns for statements
+    private static final Pattern PRINT_STMT = Pattern.compile("^(?:print|println|write|writeln)\\s*\\((.+)\\)\\s*;?$");
+    private static final Pattern INT_DECL = Pattern.compile("^int\\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\\s*=\\s*(.+))?\\s*;?$");
+    private static final Pattern BOOL_DECL = Pattern.compile("^boolean\\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\\s*=\\s*(.+))?\\s*;?$");
+    private static final Pattern CST_INT_DECL = Pattern.compile("^(?:final|cst)\\s+int\\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\\s*=\\s*(.+))?\\s*;?$");
+    private static final Pattern CST_BOOL_DECL = Pattern.compile("^(?:final|cst)\\s+boolean\\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\\s*=\\s*(.+))?\\s*;?$");
+    private static final Pattern ASSIGNMENT = Pattern.compile("^([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*(.+)\\s*;?$");
 
     /**
-     * Executes a statement such as variable declaration or assignment against the given memory.
+     * Executes a statement such as variable declaration, assignment, or print.
      */
     public static void execute(String statement, Memory memory) {
         String trimmed = statement.trim();
+        while (trimmed.endsWith(";")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1).trim();
+        }
 
-        // 1. int variable declaration with initialization
-        Matcher m = INT_DECL_WITH_VAL.matcher(trimmed);
+        // 1. print(...) statement
+        Matcher m = PRINT_STMT.matcher(trimmed);
         if (m.matches()) {
-            String name = m.group(1);
-            int val = Integer.parseInt(m.group(2));
-            memory.declVar(name, val, Type.INT);
+            String expr = m.group(1);
+            Object result = evaluate(expr, memory);
+            memory.print(result);
             return;
         }
 
-        // 2. int variable declaration without initialization
-        m = INT_DECL_EMPTY.matcher(trimmed);
+        // 2. int declaration: int x = <expr>; or int x;
+        m = INT_DECL.matcher(trimmed);
         if (m.matches()) {
             String name = m.group(1);
-            memory.declVar(name, Type.INT);
+            String rhs = m.group(2);
+            if (rhs != null && !rhs.isBlank()) {
+                Object val = evaluate(rhs, memory);
+                memory.declVar(name, val, Type.INT);
+            } else {
+                memory.declVar(name, Type.INT);
+            }
             return;
         }
 
-        // 3. boolean variable declaration with initialization
-        m = BOOL_DECL_WITH_VAL.matcher(trimmed);
+        // 3. boolean declaration: boolean b = <expr>; or boolean b;
+        m = BOOL_DECL.matcher(trimmed);
         if (m.matches()) {
             String name = m.group(1);
-            boolean val = Boolean.parseBoolean(m.group(2));
-            memory.declVar(name, val, Type.BOOLEAN);
+            String rhs = m.group(2);
+            if (rhs != null && !rhs.isBlank()) {
+                Object val = evaluate(rhs, memory);
+                memory.declVar(name, val, Type.BOOLEAN);
+            } else {
+                memory.declVar(name, Type.BOOLEAN);
+            }
             return;
         }
 
-        // 4. boolean variable declaration without initialization
-        m = BOOL_DECL_EMPTY.matcher(trimmed);
+        // 4. final/cst int declaration
+        m = CST_INT_DECL.matcher(trimmed);
         if (m.matches()) {
             String name = m.group(1);
-            memory.declVar(name, Type.BOOLEAN);
+            String rhs = m.group(2);
+            Object val = (rhs != null && !rhs.isBlank()) ? evaluate(rhs, memory) : null;
+            memory.declCst(name, val, Type.INT);
             return;
         }
 
-        // 5. Assignment statement: <id> = <expression>;
+        // 5. final/cst boolean declaration
+        m = CST_BOOL_DECL.matcher(trimmed);
+        if (m.matches()) {
+            String name = m.group(1);
+            String rhs = m.group(2);
+            Object val = (rhs != null && !rhs.isBlank()) ? evaluate(rhs, memory) : null;
+            memory.declCst(name, val, Type.BOOLEAN);
+            return;
+        }
+
+        // 6. Assignment statement: <id> = <expression>
         m = ASSIGNMENT.matcher(trimmed);
         if (m.matches()) {
             String name = m.group(1);
@@ -67,7 +95,8 @@ public class MemoryEvaluator {
             return;
         }
 
-        throw new IllegalArgumentException("Unrecognized or unsupported statement: " + statement);
+        // 7. Otherwise, treat as an expression
+        evaluate(trimmed, memory);
     }
 
     /**
@@ -76,44 +105,52 @@ public class MemoryEvaluator {
      */
     public static Object evaluate(String expression, Memory memory) {
         String trimmed = expression.trim();
+        while (trimmed.endsWith(";")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1).trim();
+        }
 
-        // Boolean literal checks
+        // Strip matching outer parentheses
+        while (hasEnclosingParens(trimmed)) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1).trim();
+        }
+
+        // Boolean literals
         if ("true".equalsIgnoreCase(trimmed)) {
-            return true;
+            return Boolean.TRUE;
         }
         if ("false".equalsIgnoreCase(trimmed)) {
-            return false;
+            return Boolean.FALSE;
         }
 
-        // Boolean NOT
-        if (trimmed.startsWith("!")) {
-            Object sub = evaluate(trimmed.substring(1), memory);
-            if (!(sub instanceof Boolean b)) {
-                throw new TypeMismatchException("Cannot apply NOT '!' operator to non-boolean value: " + sub);
-            }
-            return !b;
-        }
-
-        // Boolean OR (||) - evaluated first for lower precedence
-        if (trimmed.contains("||")) {
-            String[] parts = trimmed.split("\\|\\|", 2);
-            Object left = evaluate(parts[0], memory);
-            Object right = evaluate(parts[1], memory);
+        // Boolean OR (||) - split on top-level operator
+        int orIdx = findTopLevelOperator(trimmed, "||");
+        if (orIdx != -1) {
+            Object left = evaluate(trimmed.substring(0, orIdx), memory);
+            Object right = evaluate(trimmed.substring(orIdx + 2), memory);
             if (left instanceof Boolean b1 && right instanceof Boolean b2) {
                 return b1 || b2;
             }
             throw new TypeMismatchException("Operands for '||' must be boolean");
         }
 
-        // Boolean AND (&&) - higher precedence than ||
-        if (trimmed.contains("&&")) {
-            String[] parts = trimmed.split("&&", 2);
-            Object left = evaluate(parts[0], memory);
-            Object right = evaluate(parts[1], memory);
+        // Boolean AND (&&) - split on top-level operator
+        int andIdx = findTopLevelOperator(trimmed, "&&");
+        if (andIdx != -1) {
+            Object left = evaluate(trimmed.substring(0, andIdx), memory);
+            Object right = evaluate(trimmed.substring(andIdx + 2), memory);
             if (left instanceof Boolean b1 && right instanceof Boolean b2) {
                 return b1 && b2;
             }
             throw new TypeMismatchException("Operands for '&&' must be boolean");
+        }
+
+        // Boolean NOT (!)
+        if (trimmed.startsWith("!")) {
+            Object sub = evaluate(trimmed.substring(1), memory);
+            if (sub instanceof Boolean b) {
+                return !b;
+            }
+            throw new TypeMismatchException("Cannot apply NOT '!' operator to non-boolean value: " + sub);
         }
 
         // Single identifier lookup
@@ -126,15 +163,42 @@ public class MemoryEvaluator {
             return Integer.parseInt(trimmed);
         }
 
-        // Arithmetic evaluation with variables substituted
+        // Arithmetic expression (substituting variables from memory)
         return evaluateArithmetic(trimmed, memory);
+    }
+
+    private static boolean hasEnclosingParens(String s) {
+        if (!s.startsWith("(") || !s.endsWith(")")) return false;
+        int depth = 0;
+        for (int i = 0; i < s.length() - 1; i++) {
+            char c = s.charAt(i);
+            if (c == '(') depth++;
+            else if (c == ')') depth--;
+            if (depth == 0) return false;
+        }
+        return depth == 1;
+    }
+
+    private static int findTopLevelOperator(String expr, String op) {
+        int depth = 0;
+        int len = op.length();
+        for (int i = 0; i <= expr.length() - len; i++) {
+            char c = expr.charAt(i);
+            if (c == '(') {
+                depth++;
+            } else if (c == ')') {
+                depth--;
+            } else if (depth == 0 && expr.startsWith(op, i)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /**
      * Evaluates integer arithmetic containing variables, numbers, +, -, *, /.
      */
     public static int evaluateArithmetic(String expr, Memory memory) {
-        // Substitute variables with their integer values
         String substituted = substituteVariables(expr, memory);
         return parseSimpleArithmetic(substituted);
     }
@@ -144,6 +208,9 @@ public class MemoryEvaluator {
         StringBuilder sb = new StringBuilder();
         while (matcher.find()) {
             String varName = matcher.group();
+            if ("true".equalsIgnoreCase(varName) || "false".equalsIgnoreCase(varName)) {
+                continue;
+            }
             int val = memory.getIntValue(varName);
             matcher.appendReplacement(sb, String.valueOf(val));
         }
@@ -152,7 +219,7 @@ public class MemoryEvaluator {
     }
 
     /**
-     * Basic recursive-descent parser for arithmetic +, -, *, / with operator precedence.
+     * Recursive-descent parser for arithmetic +, -, *, / with operator precedence.
      */
     private static int parseSimpleArithmetic(String expr) {
         return new Object() {
