@@ -13,6 +13,8 @@ SKIP : { " " | "\t" | "\n" | "\r" }
 TOKEN : {
   < PLUS : "+" > 
 | < MINUS : "-" >
+| < MULT : "*" >
+| < DIV : "/" >
 | < NOMBRE : (["0"-"9"])+ >
 }
 
@@ -21,11 +23,19 @@ SimpleNode parse() : {}
   Exp2() <EOF> { return jjtThis; }
 }
 
-void Exp2() #void : {}
+void Exp1() #void : {}
 {
   Terme() (
-    <PLUS> Terme() #Plus(2)
-  | <MINUS> Terme() #Moins(2)
+    <MULT> Terme() #Mult(2)
+  | <DIV> Terme() #Div(2)
+  )*
+}
+
+void Exp2() #void : {}
+{
+  Exp1() (
+    <PLUS> Exp1() #Plus(2)
+  | <MINUS> Exp1() #Moins(2)
   )*
 }
 
