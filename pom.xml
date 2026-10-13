@@ -26,6 +26,11 @@
     </distributionManagement>
 
     <dependencies>
+         <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-controls</artifactId>
+            <version>21.0.2</version>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -50,7 +55,14 @@
                     <target>25</target>
                 </configuration>
             </plugin>
-            
+            <plugin>
+                <groupId>org.openjfx</groupId>
+                <artifactId>javafx-maven-plugin</artifactId>
+                 <version>0.0.8</version>
+                 <configuration>
+                 <mainClass>fr.ufrst.mlinfo.gl.amohamm2.gui.MiniJajaApp</mainClass>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
