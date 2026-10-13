@@ -34,24 +34,28 @@ public class MiniJajaServiceTest {
     }
 
     @Test
-    void unknownInstructionIsReported() {
-        MiniJajaException e = assertThrows(MiniJajaException.class,
-                () -> new MiniJajaService().compile("ABC;"));
-        assertEquals(MiniJajaException.Kind.UNKNOWN_INSTRUCTION, e.getKind());
-        assertEquals(1, e.getLine());
-        assertEquals(1, e.getColumn());
+    void typeMismatchGivesClearError() {
+        MiniJajaException ex = assertThrows(MiniJajaException.class, () -> new MiniJajaService().compile("int x = true;"));
+        assertTrue(ex.getMessage().contains("Type mismatch for variable 'x'"));
     }
 
     @Test
-    void malformedInstructionIsReportedAndNotExecuted() {
+    void undeclaredVariableAccessGivesClearError() {
+        MiniJajaException ex = assertThrows(MiniJajaException.class, () -> new MiniJajaService().compile("y + 10"));
+        assertTrue(ex.getMessage().contains("Variable 'y' is not declared"));
+    }
+
+    @Test
+    void printStatementOutputsResult() throws Exception {
         MiniJajaService s = new MiniJajaService();
-        MiniJajaException e = assertThrows(MiniJajaException.class, () -> s.compile("5 +"));
-        assertEquals(MiniJajaException.Kind.MALFORMED_INSTRUCTION, e.getKind());
-        assertThrows(MiniJajaException.class, s::execute);
+        s.compile("print(true || false);");
+        assertEquals("true", s.execute());
     }
 
     @Test
-    void validProgramReportsNoError() {
-        assertDoesNotThrow(() -> new MiniJajaService().compile("5 + 2"));
+    void programWithVariablesAndPrintOutputsResult() throws Exception {
+        MiniJajaService s = new MiniJajaService();
+        s.compile("int a = 10;\nint b = 20;\nprint(a + b);");
+        assertEquals("30", s.execute());
     }
 }
