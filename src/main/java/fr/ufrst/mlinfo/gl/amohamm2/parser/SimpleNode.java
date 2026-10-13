@@ -81,9 +81,13 @@ class SimpleNode implements Node {
     return id;
   }
 
-  public int evaluate() {
-    throw new UnsupportedOperationException("Evaluate not implemented for " + this.getClass().getName());
+
+  public Object evaluate() {
+      throw new UnsupportedOperationException(
+          "Evaluate not implemented for " + this.getClass().getName()
+      );
   }
+
 }
 
 /* JavaCC - OriginalChecksum=dd1fc0599597bdaca97af0abe41164f9 (do not edit this line) */
