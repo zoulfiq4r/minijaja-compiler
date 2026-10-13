@@ -13,7 +13,7 @@ class ASTparse extends SimpleNode {
   }
 
   @Override
-  public int evaluate() {
+  public Object evaluate() {
       return ((SimpleNode) jjtGetChild(0)).evaluate();
   }
 
