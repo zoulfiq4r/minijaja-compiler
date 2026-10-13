@@ -19,6 +19,7 @@ TOKEN : {
 | < OR : "||" >
 | < TRUE : "true" >
 | < FALSE : "false" >
+| < IDENT : ["a"-"z","A"-"Z","_"] (["a"-"z","A"-"Z","0"-"9","_"])* >
 | < NOMBRE : (["0"-"9"])+ >
 }
 
@@ -62,5 +63,6 @@ void Terme() #void : { Token t; }
   t=<NOMBRE> { jjtThis.jjtSetValue(Integer.parseInt(t.image)); } #Nbre
 | <TRUE> { jjtThis.jjtSetValue(1); } #True
 | <FALSE> { jjtThis.jjtSetValue(0); } #False
+| t=<IDENT> { jjtThis.jjtSetValue(t.image); } #Ident
 | "(" ExpOr() ")"
 }

@@ -1,5 +1,6 @@
 package fr.ufrst.mlinfo.gl.amohamm2.gui;
-
+import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.UndeclaredVariableException;
+import fr.ufrst.mlinfo.gl.amohamm2.parser.ASTIdent;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.MemoryEvaluator;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.MemoryException;
@@ -55,7 +56,13 @@ public class MiniJajaService {
 
         // Otherwise attempt pure AST expression parse
         try {
-            compiled = new MiniJajaParser(new StringReader(this.sourceCode)).parse();
+           SimpleNode tree = new MiniJajaParser(new StringReader(this.sourceCode)).parse();
+            String undeclared = findIdentifier(tree);
+            if (undeclared != null) {
+              throw new MiniJajaException("Program error: "
+                + new UndeclaredVariableException(undeclared).getMessage());
+            }
+                compiled = tree;
         } catch (ParseException | TokenMgrError e) {
             // Check if the expression contains undeclared variables (like "y + 10")
             try {
@@ -151,4 +158,12 @@ public class MiniJajaService {
                trimmed.startsWith("writeln(") ||
                (trimmed.contains("=") && !trimmed.contains("=="));
     }
+    private static String findIdentifier(SimpleNode node) {
+    if (node instanceof ASTIdent) return ((ASTIdent) node).getName();
+    for (int i = 0; i < node.jjtGetNumChildren(); i++) {
+        String found = findIdentifier((SimpleNode) node.jjtGetChild(i));
+        if (found != null) return found;
+    }
+    return null;
+}
 }
