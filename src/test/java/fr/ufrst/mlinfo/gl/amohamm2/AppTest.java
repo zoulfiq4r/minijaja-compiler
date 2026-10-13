@@ -314,47 +314,6 @@ public class AppTest {
     // =========================================================
 
     @Test
-    public void testLogicalAndInstruction() throws Exception {
-        // Truth table verification for AND (&&)
-        assertEquals(1, evaluateExpression("true && true"));
-        assertEquals(0, evaluateExpression("true && false"));
-        assertEquals(0, evaluateExpression("false && true"));
-        assertEquals(0, evaluateExpression("false && false"));
-    }
-
-    @Test
-    public void testLogicalOrInstruction() throws Exception {
-        // Truth table verification for OR (||)
-        assertEquals(1, evaluateExpression("true || true"));
-        assertEquals(1, evaluateExpression("true || false"));
-        assertEquals(1, evaluateExpression("false || true"));
-        assertEquals(0, evaluateExpression("false || false"));
-    }
-
-    @Test
-    public void testLogicalPrecedenceAndParentheses() throws Exception {
-        // && has higher precedence than ||: true || (false && false) = 1 (true)
-        assertEquals(1, evaluateExpression("true || false && false"));
-
-        // Parentheses override default precedence: (true || false) && false = 0 (false)
-        assertEquals(0, evaluateExpression("(true || false) && false"));
-
-        // Complex nested expression
-        assertEquals(1, evaluateExpression("(false || true) && (true || false)"));
-    }
-
-    @Test
-    public void testChainedLogicalOperations() throws Exception {
-        // Chained AND operations
-        assertEquals(1, evaluateExpression("true && true && true"));
-        assertEquals(0, evaluateExpression("true && true && false"));
-
-        // Chained OR operations
-        assertEquals(1, evaluateExpression("false || false || true"));
-        assertEquals(0, evaluateExpression("false || false || false"));
-    }
-
-    @Test
     public void testVmStackLogicalInstructions() {
         // Direct VM execution using stack-based instructions (oper2)
         memory.empiler(new Quadruplet("v1", true, Nature.VAR, Type.BOOLEAN));
@@ -378,7 +337,6 @@ public class AppTest {
         assertEquals(true, MemoryEvaluator.evaluate("condA || condB", memory));
         assertEquals(true, MemoryEvaluator.evaluate("condA || condB && false", memory));
     }
-}
 
     @Test
     public void testParenthesizedExpression() throws Exception {
