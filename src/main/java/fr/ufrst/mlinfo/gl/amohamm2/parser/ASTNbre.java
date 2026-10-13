@@ -13,8 +13,8 @@ class ASTNbre extends SimpleNode {
   }
 
   @Override
-  public int evaluate() {
-      return (Integer) jjtGetValue(); // Retrieves the value we saved in Step 1
+  public Object evaluate() {
+      return jjtGetValue();
   }
 
 }

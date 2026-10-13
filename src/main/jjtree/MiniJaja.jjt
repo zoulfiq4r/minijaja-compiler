@@ -1,3 +1,4 @@
+
 options {
   MULTI = true;
   STATIC = false;
@@ -5,62 +6,108 @@ options {
 
 PARSER_BEGIN(MiniJajaParser)
 package fr.ufrst.mlinfo.gl.amohamm2.parser;
+
 public class MiniJajaParser {}
 PARSER_END(MiniJajaParser)
 
-SKIP : { " " | "\t" | "\n" | "\r" }
+SKIP : {
+    " " | "\t" | "\n" | "\r"
+}
 
 TOKEN : {
-  < PLUS : "+" > 
-| < MINUS : "-" >
-| < MULT : "*" >
-| < DIV : "/" >
-| < AND : "&&" >
-| < OR : "||" >
-| < TRUE : "true" >
-| < FALSE : "false" >
-| < NOMBRE : (["0"-"9"])+ >
+    < EQUAL : "==" >
+  | < GT : ">" >
+  | < AND : "&&" >
+  | < OR : "||" >
+  | < PLUS : "+" >
+  | < MINUS : "-" >
+  | < MULT : "*" >
+  | < DIV : "/" >
+  | < NOT : "!" >
+  | < TRUE : "true" >
+  | < FALSE : "false" >
+  | < NOMBRE : (["0"-"9"])+ >
 }
 
+/* Entry point */
 SimpleNode parse() : {}
 {
-  ExpOr() <EOF> { return jjtThis; }
+    Exp() <EOF>
+    {
+        return jjtThis;
+    }
 }
 
-void ExpOr() #void : {}
+/*
+ * exp: logical operators
+ * MiniJaja_us.pdf: exp -> exp && exp1 | exp || exp1 | exp1
+ */
+void Exp() #void : {}
 {
-  ExpAnd() (
-    <OR> ExpAnd() #Or(2)
-  )*
+    Exp1()
+    (
+        <AND> Exp1() #Et(2)
+      | <OR>  Exp1() #Ou(2)
+    )*
 }
 
-void ExpAnd() #void : {}
-{
-  Exp2() (
-    <AND> Exp2() #And(2)
-  )*
-}
-
-void Exp2() #void : {}
-{
-  Exp1() (
-    <PLUS> Exp1() #Plus(2)
-  | <MINUS> Exp1() #Moins(2)
-  )*
-}
-
+/*
+ * exp1: comparisons
+ * MiniJaja_us.pdf: exp1 -> exp1 == exp2 | exp1 > exp2 | exp2
+ */
 void Exp1() #void : {}
 {
-  Terme() (
-    <MULT> Terme() #Mult(2)
-  | <DIV> Terme() #Div(2)
-  )*
+    Exp2()
+    (
+        <EQUAL> Exp2() #Equal(2)
+      | <GT>    Exp2() #GreaterThan(2)
+    )*
 }
 
-void Terme() #void : { Token t; }
+/*
+ * exp2: addition and subtraction
+ */
+void Exp2() #void : {}
 {
-  t=<NOMBRE> { jjtThis.jjtSetValue(Integer.parseInt(t.image)); } #Nbre
-| <TRUE> { jjtThis.jjtSetValue(1); } #True
-| <FALSE> { jjtThis.jjtSetValue(0); } #False
-| "(" ExpOr() ")"
+    Terme()
+    (
+        <PLUS>  Terme() #Plus(2)
+      | <MINUS> Terme() #Moins(2)
+    )*
+}
+
+/*
+ * terme: multiplication and division
+ */
+void Terme() #void : {}
+{
+    Fact()
+    (
+        <MULT> Fact() #Mult(2)
+      | <DIV>  Fact() #Div(2)
+    )*
+}
+
+/*
+ * fact: supported literals and parenthesized expressions
+ * The full PDF grammar also includes identifiers, method calls,
+ * array access, length, unary minus, and other forms.
+ */
+void Fact() #void : { Token t; }
+{
+    t=<NOMBRE>
+    {
+        jjtThis.jjtSetValue(Integer.parseInt(t.image));
+    }
+    #Nbre
+  |
+    <TRUE> #Vrai
+  |
+    <FALSE> #Faux
+  |
+    <NOT> Fact() #Non(1)
+  |
+    <MINUS> Fact() #MoinsUnaire(1)
+  |
+    "(" Exp() ")"
 }

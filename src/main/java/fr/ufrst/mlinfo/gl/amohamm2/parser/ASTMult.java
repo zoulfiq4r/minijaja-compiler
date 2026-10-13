@@ -12,11 +12,20 @@ class ASTMult extends SimpleNode {
     super(p, id);
   }
 
+
   @Override
-  public int evaluate() {
-      int leftVal = ((SimpleNode) jjtGetChild(0)).evaluate();
-      int rightVal = ((SimpleNode) jjtGetChild(1)).evaluate();
-      return leftVal * rightVal;
+  public Object evaluate() {
+      Object left = ((SimpleNode) jjtGetChild(0)).evaluate();
+      Object right = ((SimpleNode) jjtGetChild(1)).evaluate();
+
+      if (!(left instanceof Integer) || !(right instanceof Integer)) {
+          throw new RuntimeException(
+              "Type error: '*' requires integers"
+          );
+      }
+
+      return (Integer) left * (Integer) right;
   }
+
 }
 /* JavaCC - OriginalChecksum=7d35a1a3218437d69df40e221253e5e0 (do not edit this line) */
