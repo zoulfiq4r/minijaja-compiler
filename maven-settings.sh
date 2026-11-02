@@ -24,14 +24,6 @@ cat <<EOF > /root/.m2/settings.xml
     </server>
   </servers>
 
-  <mirrors>
-    <mirror>
-      <id>nexus-deptinfo</id>
-      <mirrorOf>*</mirrorOf>
-      <url>https://disc.univ-fcomte.fr/cr700-nexus/repository/maven-public/</url>
-    </mirror>
-  </mirrors>
-
   <pluginGroups>
     <pluginGroup>org.sonarsource.scanner.maven</pluginGroup>
   </pluginGroups>
