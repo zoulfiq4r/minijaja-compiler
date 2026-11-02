@@ -77,7 +77,7 @@ public class MiniJajaService {
             if (isMemoryProgram) {
                 return executeMemoryProgram(sourceCode);
             } else {
-                return String.valueOf(compiled.evaluate());
+                return String.valueOf(compiled.evaluate(new Memory()));
             }
         } catch (RuntimeException e) {
             throw new MiniJajaException("Execution failed: " + e.getMessage());

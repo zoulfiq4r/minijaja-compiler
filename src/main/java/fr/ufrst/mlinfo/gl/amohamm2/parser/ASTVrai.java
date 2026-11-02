@@ -2,6 +2,8 @@
 /* JavaCCOptions:MULTI=true,NODE_USES_PARSER=false,VISITOR=false,TRACK_TOKENS=false,NODE_PREFIX=AST,NODE_EXTENDS=,NODE_FACTORY=,SUPPORT_CLASS_VISIBILITY_PUBLIC=true */
 package fr.ufrst.mlinfo.gl.amohamm2.parser;
 
+import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
+
 public
 class ASTVrai extends SimpleNode {
   public ASTVrai(int id) {
@@ -13,7 +15,7 @@ class ASTVrai extends SimpleNode {
   }
 
   @Override
-  public Object evaluate() {
+  public Object evaluate(Memory memory) {
       return Boolean.TRUE;
   }
 }

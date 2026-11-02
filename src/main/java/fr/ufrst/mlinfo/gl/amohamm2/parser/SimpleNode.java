@@ -2,6 +2,8 @@
 /* JavaCCOptions:MULTI=true,NODE_USES_PARSER=false,VISITOR=false,TRACK_TOKENS=false,NODE_PREFIX=AST,NODE_EXTENDS=,NODE_FACTORY=,SUPPORT_CLASS_VISIBILITY_PUBLIC=true */
 package fr.ufrst.mlinfo.gl.amohamm2.parser;
 
+import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
+
 public
 class SimpleNode implements Node {
 
@@ -82,10 +84,15 @@ class SimpleNode implements Node {
   }
 
 
-  public Object evaluate() {
+  public Object evaluate(Memory memory) {
       throw new UnsupportedOperationException(
           "Evaluate not implemented for " + this.getClass().getName()
       );
+  }
+
+  /** Backward-compatible entry point for callers that do not need shared memory. */
+  public Object evaluate() {
+      return evaluate(new Memory());
   }
 }
 

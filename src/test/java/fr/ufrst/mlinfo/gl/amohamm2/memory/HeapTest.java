@@ -51,4 +51,15 @@ public class HeapTest {
         h.set(a, 0, 7);
         assertTrue(h.dump().contains("@" + a + " = [7]"));
     }
+
+    @Test
+    void dumpListsBlocksInAddressOrder() {
+        Heap h = new Heap();
+        int first = h.alloc(1);
+        int second = h.alloc(1);
+
+        String dump = h.dump();
+
+        assertTrue(dump.indexOf("@" + first) < dump.indexOf("@" + second));
+    }
 }

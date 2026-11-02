@@ -1,12 +1,12 @@
 package fr.ufrst.mlinfo.gl.amohamm2.memory;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 /** Heap (TAS): blocks of cells addressed by an integer, used to store arrays. */
 public class Heap {
-    private final Map<Integer, Object[]> blocks = new HashMap<>();
+    private final Map<Integer, Object[]> blocks = new TreeMap<>();
     private int nextAddress = 1;
 
     /** Allocates a block of {@code size} empty cells and returns its address. */
