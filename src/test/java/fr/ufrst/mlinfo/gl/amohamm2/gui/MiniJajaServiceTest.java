@@ -58,4 +58,15 @@ public class MiniJajaServiceTest {
         s.compile("int a = 10;\nint b = 20;\nprint(a + b);");
         assertEquals("30", s.execute());
     }
+
+    @Test
+    void dumpStatementPrintsMemoryState() throws Exception {
+        MiniJajaService s = new MiniJajaService();
+        s.compile("int x = 7; dump()");
+
+        String output = s.execute();
+
+        assertTrue(output.contains("MEMORY"));
+        assertTrue(output.contains("<x, 7, VAR, INT>"));
+    }
 }

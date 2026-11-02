@@ -2,6 +2,8 @@
 /* JavaCCOptions:MULTI=true,NODE_USES_PARSER=false,VISITOR=false,TRACK_TOKENS=false,NODE_PREFIX=AST,NODE_EXTENDS=,NODE_FACTORY=,SUPPORT_CLASS_VISIBILITY_PUBLIC=true */
 package fr.ufrst.mlinfo.gl.amohamm2.parser;
 
+import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
+
 public
 class ASTMult extends SimpleNode {
   public ASTMult(int id) {
@@ -14,9 +16,9 @@ class ASTMult extends SimpleNode {
 
 
   @Override
-  public Object evaluate() {
-      Object left = ((SimpleNode) jjtGetChild(0)).evaluate();
-      Object right = ((SimpleNode) jjtGetChild(1)).evaluate();
+  public Object evaluate(Memory memory) {
+      Object left = ((SimpleNode) jjtGetChild(0)).evaluate(memory);
+      Object right = ((SimpleNode) jjtGetChild(1)).evaluate(memory);
 
       if (!(left instanceof Integer) || !(right instanceof Integer)) {
           throw new RuntimeException(

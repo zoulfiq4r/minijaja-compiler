@@ -6,7 +6,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Manages runtime memory for MiniJaja execution.
@@ -19,10 +23,12 @@ import java.util.List;
 public class Memory {
 
     // Main execution stack storing active memory cells
-    private final List<Quadruplet> stack = new ArrayList<>();
+    private final Deque<Quadruplet> stack = new ArrayDeque<>();
 
     // Tracks index boundaries for nested scopes (e.g., function blocks or local blocks)
     private final Deque<Integer> scopeMarkers = new ArrayDeque<>();
+    private final Heap heap = new Heap();
+    private final Map<String, Deque<Quadruplet>> index = new HashMap<>();
 
     public Memory() {
     }
@@ -51,7 +57,7 @@ public class Memory {
             throw new AlreadyDeclaredException(id);
         }
 
-        stack.add(new Quadruplet(id, val, Nature.VAR, declaredType));
+        pushQuadruplet(new Quadruplet(id, val, Nature.VAR, declaredType));
     }
 
     /**
@@ -95,7 +101,7 @@ public class Memory {
         }
 
         Nature nature = (val == null) ? Nature.VCST : Nature.CST;
-        stack.add(new Quadruplet(id, val, nature, declaredType));
+        pushQuadruplet(new Quadruplet(id, val, nature, declaredType));
     }
 
     /**
@@ -110,6 +116,46 @@ public class Memory {
      */
     public void declCst(String id, boolean val) {
         declCst(id, val, Type.BOOLEAN);
+    }
+
+    /**
+     * Declares a typed array and stores its heap address in a TAB quadruplet.
+     */
+    public void declTab(String id, int length, Type type) {
+        validateIdentifier(id, "Array");
+        if (type == null || type == Type.VOID || type == Type.OMEGA) {
+            throw new IllegalArgumentException("Array element type must be INT or BOOLEAN");
+        }
+        if (containsInCurrentScope(id)) {
+            throw new AlreadyDeclaredException(id);
+        }
+        int address = heap.alloc(length);
+        pushQuadruplet(new Quadruplet(id, address, Nature.TAB, type));
+    }
+
+    /**
+     * Declares a method by storing its AST representation in a METH quadruplet.
+     */
+    public void declMeth(String id, Object methodNode, Type returnType) {
+        validateIdentifier(id, "Method");
+        if (returnType == null || returnType == Type.OMEGA) {
+            throw new IllegalArgumentException("Method return type cannot be null or OMEGA");
+        }
+        if (containsInCurrentScope(id)) {
+            throw new AlreadyDeclaredException(id);
+        }
+        pushQuadruplet(new Quadruplet(id, methodNode, Nature.METH, returnType));
+    }
+
+    public Object getMethod(String id) {
+        Quadruplet method = findQuadruplet(id);
+        if (method == null) {
+            throw new UndeclaredVariableException(id);
+        }
+        if (method.getNature() != Nature.METH) {
+            throw new MemoryException("Identifier '" + id + "' is not a method");
+        }
+        return method.getVal();
     }
 
     // ---------------------------------------------------------
@@ -142,6 +188,7 @@ public class Memory {
         }
 
         quad.setVal(val);
+        moveToTop(quad);
     }
 
     // English alias for affecterVal
@@ -158,6 +205,43 @@ public class Memory {
             throw new UndeclaredVariableException(id);
         }
         quad.setType(type);
+    }
+
+    /** Reads an initialized array element. */
+    public Object getArrayElement(String id, int index) {
+        Quadruplet array = findArray(id);
+        Object value = heap.get(arrayAddress(array), index);
+        if (value == null) {
+            throw new UninitializedVariableException(id + "[" + index + "]");
+        }
+        return value;
+    }
+
+    public Object readArrayElement(String id, int index) {
+        return getArrayElement(id, index);
+    }
+
+    /** Writes a type-checked array element. */
+    public void setArrayElement(String id, int index, Object value) {
+        Quadruplet array = findArray(id);
+        if (value == null || !array.getType().isCompatible(value)) {
+            String actualType = value == null ? "null" : value.getClass().getSimpleName();
+            throw new TypeMismatchException(id, array.getType().name(), actualType);
+        }
+        heap.set(arrayAddress(array), index, value);
+    }
+
+    public void writeArrayElement(String id, int index, Object value) {
+        setArrayElement(id, index, value);
+    }
+
+    public int arrayLength(String id) {
+        Quadruplet array = findArray(id);
+        return heap.length(arrayAddress(array));
+    }
+
+    public Heap getHeap() {
+        return heap;
     }
 
     // ---------------------------------------------------------
@@ -254,9 +338,10 @@ public class Memory {
      * Removes the topmost declaration of an identifier from the stack.
      */
     public void retirerDecl(String id) {
-        for (int i = stack.size() - 1; i >= 0; i--) {
-            if (stack.get(i).getId().equals(id)) {
-                stack.remove(i);
+        for (Quadruplet quadruplet : stack) {
+            if (quadruplet.getId().equals(id)) {
+                stack.remove(quadruplet);
+                removeFromIndex(quadruplet);
                 return;
             }
         }
@@ -287,8 +372,9 @@ public class Memory {
         }
         int targetSize = scopeMarkers.pop();
         while (stack.size() > targetSize) {
-            stack.remove(stack.size() - 1);
+            removeQuadruplet();
         }
+        collectGarbage();
     }
 
     public int getScopeDepth() {
@@ -300,8 +386,12 @@ public class Memory {
      */
     public boolean containsInCurrentScope(String id) {
         int boundary = scopeMarkers.isEmpty() ? 0 : scopeMarkers.peek();
-        for (int i = stack.size() - 1; i >= boundary; i--) {
-            if (stack.get(i).getId().equals(id)) {
+        int position = 0;
+        for (Quadruplet quadruplet : stack) {
+            if (position++ >= stack.size() - boundary) {
+                break;
+            }
+            if (quadruplet.getId().equals(id)) {
                 return true;
             }
         }
@@ -319,7 +409,7 @@ public class Memory {
         if (q == null) {
             throw new IllegalArgumentException("Cannot push null quadruplet onto stack");
         }
-        stack.add(q);
+        pushQuadruplet(q);
     }
 
     public void push(Quadruplet q) {
@@ -333,7 +423,7 @@ public class Memory {
         if (stack.isEmpty()) {
             throw new MemoryException("Cannot pop from an empty memory stack");
         }
-        return stack.remove(stack.size() - 1);
+        return removeQuadruplet();
     }
 
     public Quadruplet pop() {
@@ -344,14 +434,13 @@ public class Memory {
      * Swaps the top two quadruplets on the memory stack (q1 : q2 : m -&gt; q2 : q1 : m).
      */
     public void echanger() {
-        int n = stack.size();
-        if (n < 2) {
+        if (stack.size() < 2) {
             throw new MemoryException("Cannot swap: stack must contain at least 2 elements");
         }
-        Quadruplet top1 = stack.get(n - 1);
-        Quadruplet top2 = stack.get(n - 2);
-        stack.set(n - 1, top2);
-        stack.set(n - 2, top1);
+        Quadruplet top = stack.removeFirst();
+        Quadruplet next = stack.removeFirst();
+        stack.addFirst(top);
+        stack.addFirst(next);
     }
 
     public void swap() {
@@ -365,7 +454,7 @@ public class Memory {
         if (stack.isEmpty()) {
             throw new MemoryException("Memory stack is empty");
         }
-        return stack.get(stack.size() - 1);
+        return stack.peekFirst();
     }
 
     public Quadruplet peek() {
@@ -502,6 +591,7 @@ public class Memory {
     public void clear() {
         stack.clear();
         scopeMarkers.clear();
+        index.clear();
         outputLog.clear();
     }
 
@@ -513,13 +603,80 @@ public class Memory {
      * Internal helper to find the most recent Quadruplet matching id.
      */
     private Quadruplet findQuadruplet(String id) {
-        for (int i = stack.size() - 1; i >= 0; i--) {
-            Quadruplet q = stack.get(i);
-            if (q.getId().equals(id)) {
-                return q;
+        Deque<Quadruplet> declarations = index.get(id);
+        return declarations == null ? null : declarations.peekFirst();
+    }
+
+    private void pushQuadruplet(Quadruplet quadruplet) {
+        stack.addFirst(quadruplet);
+        index.computeIfAbsent(quadruplet.getId(), ignored -> new ArrayDeque<>()).addFirst(quadruplet);
+    }
+
+    private void moveToTop(Quadruplet quadruplet) {
+        stack.remove(quadruplet);
+        removeFromIndex(quadruplet);
+        pushQuadruplet(quadruplet);
+    }
+
+    private Quadruplet removeQuadruplet() {
+        Quadruplet quadruplet = stack.removeFirst();
+        removeFromIndex(quadruplet);
+        return quadruplet;
+    }
+
+    private void removeFromIndex(Quadruplet quadruplet) {
+        Deque<Quadruplet> declarations = index.get(quadruplet.getId());
+        if (declarations == null) {
+            return;
+        }
+        declarations.removeFirstOccurrence(quadruplet);
+        if (declarations.isEmpty()) {
+            index.remove(quadruplet.getId());
+        }
+    }
+
+    /** Frees heap blocks that are no longer referenced by active array quadruplets. */
+    public int collectGarbage() {
+        Set<Integer> liveAddresses = new HashSet<>();
+        for (Quadruplet quadruplet : stack) {
+            if (quadruplet.getNature() == Nature.TAB && quadruplet.getVal() instanceof Integer address) {
+                liveAddresses.add(address);
             }
         }
-        return null;
+        return heap.sweep(liveAddresses);
+    }
+
+    public String dump() {
+        StringBuilder dump = new StringBuilder("MEMORY\n");
+        for (Quadruplet quadruplet : stack) {
+            dump.append("  ").append(quadruplet).append('\n');
+        }
+        dump.append(heap.dump());
+        return dump.toString();
+    }
+
+    private Quadruplet findArray(String id) {
+        Quadruplet quad = findQuadruplet(id);
+        if (quad == null) {
+            throw new UndeclaredVariableException(id);
+        }
+        if (quad.getNature() != Nature.TAB) {
+            throw new MemoryException("Identifier '" + id + "' is not an array");
+        }
+        return quad;
+    }
+
+    private int arrayAddress(Quadruplet array) {
+        if (!(array.getVal() instanceof Integer address)) {
+            throw new MemoryException("Array '" + array.getId() + "' has an invalid heap address");
+        }
+        return address;
+    }
+
+    private void validateIdentifier(String id, String kind) {
+        if (id == null || id.trim().isEmpty()) {
+            throw new IllegalArgumentException(kind + " identifier cannot be null or empty");
+        }
     }
 
     @Override

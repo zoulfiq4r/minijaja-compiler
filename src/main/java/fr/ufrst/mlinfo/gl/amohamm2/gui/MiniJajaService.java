@@ -77,7 +77,7 @@ public class MiniJajaService {
             if (isMemoryProgram) {
                 return executeMemoryProgram(sourceCode);
             } else {
-                return String.valueOf(compiled.evaluate());
+                return String.valueOf(compiled.evaluate(new Memory()));
             }
         } catch (RuntimeException e) {
             throw new MiniJajaException("Execution failed: " + e.getMessage());
@@ -95,6 +95,7 @@ public class MiniJajaService {
                trimmed.startsWith("println(") ||
                trimmed.startsWith("write(") ||
                trimmed.startsWith("writeln(") ||
+               trimmed.equals("dump()") ||
                trimmed.contains(";") ||
                trimmed.contains("\n") ||
                (trimmed.contains("=") && !trimmed.contains("=="));
@@ -149,6 +150,7 @@ public class MiniJajaService {
                trimmed.startsWith("println(") ||
                trimmed.startsWith("write(") ||
                trimmed.startsWith("writeln(") ||
+               trimmed.equals("dump()") ||
                (trimmed.contains("=") && !trimmed.contains("=="));
     }
 }

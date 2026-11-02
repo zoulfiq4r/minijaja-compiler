@@ -13,6 +13,7 @@ public class MemoryEvaluator {
 
     // Regex patterns for statements
     private static final Pattern PRINT_STMT = Pattern.compile("^(?:print|println|write|writeln)\\s*\\((.+)\\)\\s*;?$");
+    private static final Pattern DUMP_STMT = Pattern.compile("^dump\\s*\\(\\s*\\)\\s*$");
     private static final Pattern INT_DECL = Pattern.compile("^int\\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\\s*=\\s*(.+))?\\s*;?$");
     private static final Pattern BOOL_DECL = Pattern.compile("^boolean\\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\\s*=\\s*(.+))?\\s*;?$");
     private static final Pattern CST_INT_DECL = Pattern.compile("^(?:final|cst)\\s+int\\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\\s*=\\s*(.+))?\\s*;?$");
@@ -26,6 +27,11 @@ public class MemoryEvaluator {
         String trimmed = statement.trim();
         while (trimmed.endsWith(";")) {
             trimmed = trimmed.substring(0, trimmed.length() - 1).trim();
+        }
+
+        if (DUMP_STMT.matcher(trimmed).matches()) {
+            memory.print(memory.dump());
+            return;
         }
 
         // 1. print(...) statement

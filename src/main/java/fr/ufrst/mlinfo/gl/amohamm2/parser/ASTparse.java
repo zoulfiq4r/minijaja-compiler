@@ -2,6 +2,8 @@
 /* JavaCCOptions:MULTI=true,NODE_USES_PARSER=false,VISITOR=false,TRACK_TOKENS=false,NODE_PREFIX=AST,NODE_EXTENDS=,NODE_FACTORY=,SUPPORT_CLASS_VISIBILITY_PUBLIC=true */
 package fr.ufrst.mlinfo.gl.amohamm2.parser;
 
+import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
+
 public
 class ASTparse extends SimpleNode {
   public ASTparse(int id) {
@@ -13,8 +15,8 @@ class ASTparse extends SimpleNode {
   }
 
   @Override
-  public Object evaluate() {
-      return ((SimpleNode) jjtGetChild(0)).evaluate();
+  public Object evaluate(Memory memory) {
+      return ((SimpleNode) jjtGetChild(0)).evaluate(memory);
   }
 
 }

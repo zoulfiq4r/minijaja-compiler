@@ -60,6 +60,16 @@ public class MiniJajaApp extends Application {
 
     private void showError(MiniJajaException ex) {
         output.setText("Error: " + ex.getMessage());
+        if (ex.hasPosition()) highlight(ex.getLine(), ex.getColumn());
+    }
+
+    private void highlight(int line, int column) {
+        String[] lines = editor.getText().split("\n", -1);
+        int offset = 0;
+        for (int i = 0; i < line - 1 && i < lines.length; i++) offset += lines[i].length() + 1;
+        int pos = Math.min(offset + Math.max(0, column - 1), editor.getLength());
+        editor.requestFocus();
+        editor.selectRange(pos, Math.min(pos + 1, editor.getLength()));
     }
 
     public static void main(String[] args) { launch(args); }

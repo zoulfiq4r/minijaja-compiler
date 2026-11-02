@@ -2,6 +2,8 @@
 /* JavaCCOptions:MULTI=true,NODE_USES_PARSER=false,VISITOR=false,TRACK_TOKENS=false,NODE_PREFIX=AST,NODE_EXTENDS=,NODE_FACTORY=,SUPPORT_CLASS_VISIBILITY_PUBLIC=true */
 package fr.ufrst.mlinfo.gl.amohamm2.parser;
 
+import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
+
 public
 class ASTMoinsUnaire extends SimpleNode {
   public ASTMoinsUnaire(int id) {
@@ -14,8 +16,8 @@ class ASTMoinsUnaire extends SimpleNode {
 
 
   @Override
-  public Object evaluate() {
-      Object value = ((SimpleNode) jjtGetChild(0)).evaluate();
+  public Object evaluate(Memory memory) {
+      Object value = ((SimpleNode) jjtGetChild(0)).evaluate(memory);
 
       if (!(value instanceof Integer)) {
           throw new RuntimeException(
