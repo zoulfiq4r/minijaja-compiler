@@ -23,7 +23,7 @@ import java.util.Set;
 public class Memory {
 
     // Main execution stack storing active memory cells
-    private final List<Quadruplet> stack = new ArrayList<>();
+    private final Deque<Quadruplet> stack = new ArrayDeque<>();
 
     // Tracks index boundaries for nested scopes (e.g., function blocks or local blocks)
     private final Deque<Integer> scopeMarkers = new ArrayDeque<>();
@@ -337,9 +337,9 @@ public class Memory {
      * Removes the topmost declaration of an identifier from the stack.
      */
     public void retirerDecl(String id) {
-        for (int i = stack.size() - 1; i >= 0; i--) {
-            if (stack.get(i).getId().equals(id)) {
-                Quadruplet quadruplet = stack.remove(i);
+        for (Quadruplet quadruplet : stack) {
+            if (quadruplet.getId().equals(id)) {
+                stack.remove(quadruplet);
                 removeFromIndex(quadruplet);
                 return;
             }
@@ -371,7 +371,7 @@ public class Memory {
         }
         int targetSize = scopeMarkers.pop();
         while (stack.size() > targetSize) {
-            removeQuadruplet(stack.size() - 1);
+            removeQuadruplet();
         }
         collectGarbage();
     }
@@ -385,8 +385,12 @@ public class Memory {
      */
     public boolean containsInCurrentScope(String id) {
         int boundary = scopeMarkers.isEmpty() ? 0 : scopeMarkers.peek();
-        for (int i = stack.size() - 1; i >= boundary; i--) {
-            if (stack.get(i).getId().equals(id)) {
+        int position = 0;
+        for (Quadruplet quadruplet : stack) {
+            if (position++ >= stack.size() - boundary) {
+                break;
+            }
+            if (quadruplet.getId().equals(id)) {
                 return true;
             }
         }
@@ -418,7 +422,7 @@ public class Memory {
         if (stack.isEmpty()) {
             throw new MemoryException("Cannot pop from an empty memory stack");
         }
-        return removeQuadruplet(stack.size() - 1);
+        return removeQuadruplet();
     }
 
     public Quadruplet pop() {
@@ -429,14 +433,13 @@ public class Memory {
      * Swaps the top two quadruplets on the memory stack (q1 : q2 : m -&gt; q2 : q1 : m).
      */
     public void echanger() {
-        int n = stack.size();
-        if (n < 2) {
+        if (stack.size() < 2) {
             throw new MemoryException("Cannot swap: stack must contain at least 2 elements");
         }
-        Quadruplet top1 = stack.get(n - 1);
-        Quadruplet top2 = stack.get(n - 2);
-        stack.set(n - 1, top2);
-        stack.set(n - 2, top1);
+        Quadruplet top = stack.removeFirst();
+        Quadruplet next = stack.removeFirst();
+        stack.addFirst(top);
+        stack.addFirst(next);
     }
 
     public void swap() {
@@ -450,7 +453,7 @@ public class Memory {
         if (stack.isEmpty()) {
             throw new MemoryException("Memory stack is empty");
         }
-        return stack.get(stack.size() - 1);
+        return stack.peekFirst();
     }
 
     public Quadruplet peek() {
@@ -600,16 +603,16 @@ public class Memory {
      */
     private Quadruplet findQuadruplet(String id) {
         Deque<Quadruplet> declarations = index.get(id);
-        return declarations == null ? null : declarations.peekLast();
+        return declarations == null ? null : declarations.peekFirst();
     }
 
     private void pushQuadruplet(Quadruplet quadruplet) {
-        stack.add(quadruplet);
-        index.computeIfAbsent(quadruplet.getId(), ignored -> new ArrayDeque<>()).addLast(quadruplet);
+        stack.addFirst(quadruplet);
+        index.computeIfAbsent(quadruplet.getId(), ignored -> new ArrayDeque<>()).addFirst(quadruplet);
     }
 
-    private Quadruplet removeQuadruplet(int stackIndex) {
-        Quadruplet quadruplet = stack.remove(stackIndex);
+    private Quadruplet removeQuadruplet() {
+        Quadruplet quadruplet = stack.removeFirst();
         removeFromIndex(quadruplet);
         return quadruplet;
     }

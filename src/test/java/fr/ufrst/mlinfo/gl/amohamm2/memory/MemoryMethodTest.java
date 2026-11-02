@@ -38,4 +38,17 @@ class MemoryMethodTest {
         assertEquals(42, exception.getValue());
         assertFalse(exception.getStackTrace().length > 0);
     }
+
+    @Test
+    void physicalStackTopIsTheNewestDeclaration() {
+        Memory memory = new Memory();
+        memory.declVar("bottom", 1, Type.INT);
+        memory.declVar("middle", 2, Type.INT);
+        memory.declVar("top", 3, Type.INT);
+
+        assertEquals("top", memory.sommet().getId());
+        assertEquals("top", memory.getStackSnapshot().get(0).getId());
+        assertEquals("top", memory.depiler().getId());
+        assertEquals("middle", memory.sommet().getId());
+    }
 }
