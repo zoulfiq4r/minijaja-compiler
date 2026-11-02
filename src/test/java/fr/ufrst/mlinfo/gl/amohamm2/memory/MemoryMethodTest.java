@@ -51,4 +51,20 @@ class MemoryMethodTest {
         assertEquals("top", memory.depiler().getId());
         assertEquals("middle", memory.sommet().getId());
     }
+
+    @Test
+    void assignmentPopsAndRepushesTheQuadrupletAtTheTop() {
+        Memory memory = new Memory();
+        memory.declVar("x", 10, Type.INT);
+        memory.declVar("y", 20, Type.INT);
+        memory.declVar("z", 30, Type.INT);
+
+        memory.affecterVal("x", 1);
+
+        assertEquals("x", memory.sommet().getId());
+        assertEquals(1, memory.getIntValue("x"));
+        assertEquals("x", memory.getStackSnapshot().get(0).getId());
+        assertEquals("z", memory.getStackSnapshot().get(1).getId());
+        assertEquals("y", memory.getStackSnapshot().get(2).getId());
+    }
 }

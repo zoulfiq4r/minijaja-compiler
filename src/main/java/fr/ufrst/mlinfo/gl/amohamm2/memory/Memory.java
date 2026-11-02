@@ -188,6 +188,7 @@ public class Memory {
         }
 
         quad.setVal(val);
+        moveToTop(quad);
     }
 
     // English alias for affecterVal
@@ -609,6 +610,12 @@ public class Memory {
     private void pushQuadruplet(Quadruplet quadruplet) {
         stack.addFirst(quadruplet);
         index.computeIfAbsent(quadruplet.getId(), ignored -> new ArrayDeque<>()).addFirst(quadruplet);
+    }
+
+    private void moveToTop(Quadruplet quadruplet) {
+        stack.remove(quadruplet);
+        removeFromIndex(quadruplet);
+        pushQuadruplet(quadruplet);
     }
 
     private Quadruplet removeQuadruplet() {
