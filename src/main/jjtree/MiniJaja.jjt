@@ -26,16 +26,164 @@ TOKEN : {
   | < NOT : "!" >
   | < TRUE : "true" >
   | < FALSE : "false" >
+  | < VOID : "void" >
+  | < INT_TYPE : "int" >
+  | < BOOLEAN_TYPE : "boolean" >
+  | < RETURN : "return" >
+  | < IF : "if" >
+  | < ELSE : "else" >
+  | < WHILE : "while" >
+  | < WRITE : "write" >
+  | < WRITELN : "writeln" >
+  | < ASSIGN : "=" >
+  | < LPAREN : "(" >
+  | < RPAREN : ")" >
+  | < LBRACE : "{" >
+  | < RBRACE : "}" >
+  | < COMMA : "," >
+  | < SEMICOLON : ";" >
+  | < IDENTIFIER : ["a"-"z", "A"-"Z", "_"] (["a"-"z", "A"-"Z", "0"-"9", "_"])* >
   | < NOMBRE : (["0"-"9"])+ >
 }
 
 /* Entry point */
 SimpleNode parse() : {}
 {
-    Exp() <EOF>
+    (
+        LOOKAHEAD(<VOID> | <INT_TYPE> | <BOOLEAN_TYPE>)
+        (MethodDeclaration())+
+      | Exp()
+    )
+    <EOF>
     {
         return jjtThis;
     }
+}
+
+void MethodDeclaration() #MethodDeclaration : { Token name; }
+{
+    ReturnType()
+    name=<IDENTIFIER>
+    {
+        jjtThis.jjtSetValue(name.image);
+    }
+    <LPAREN> [ParameterList()] <RPAREN>
+    Block()
+}
+
+void ReturnType() #ReturnType : { Token type; }
+{
+    (
+        type=<VOID>
+      | type=<INT_TYPE>
+      | type=<BOOLEAN_TYPE>
+    )
+    {
+        jjtThis.jjtSetValue(type.image);
+    }
+}
+
+void ValueType() #ValueType : { Token type; }
+{
+    (
+        type=<INT_TYPE>
+      | type=<BOOLEAN_TYPE>
+    )
+    {
+        jjtThis.jjtSetValue(type.image);
+    }
+}
+
+void ParameterList() #void : {}
+{
+    Parameter() (<COMMA> Parameter())*
+}
+
+void Parameter() #Parameter : { Token name; }
+{
+    ValueType()
+    name=<IDENTIFIER>
+    {
+        jjtThis.jjtSetValue(name.image);
+    }
+}
+
+void Block() #Block : {}
+{
+    <LBRACE> (Statement())* <RBRACE>
+}
+
+void Statement() #void : {}
+{
+    LOOKAHEAD(<INT_TYPE> | <BOOLEAN_TYPE>) VariableDeclaration()
+  | LOOKAHEAD(<IDENTIFIER> <ASSIGN>) AssignmentStatement()
+  | LOOKAHEAD(<IDENTIFIER> <LPAREN>) MethodCall() <SEMICOLON>
+  | WriteStatement()
+  | WritelnStatement()
+  | ReturnStatement()
+  | IfStatement()
+  | WhileStatement()
+  | <SEMICOLON> #EmptyStatement
+}
+
+void VariableDeclaration() #VariableDeclaration : { Token name; }
+{
+    ValueType()
+    name=<IDENTIFIER>
+    {
+        jjtThis.jjtSetValue(name.image);
+    }
+    [ <ASSIGN> Exp() ]
+    <SEMICOLON>
+}
+
+void AssignmentStatement() #AssignmentStatement : { Token name; }
+{
+    name=<IDENTIFIER>
+    {
+        jjtThis.jjtSetValue(name.image);
+    }
+    <ASSIGN> Exp() <SEMICOLON>
+}
+
+void MethodCall() #MethodCall : { Token name; }
+{
+    name=<IDENTIFIER>
+    {
+        jjtThis.jjtSetValue(name.image);
+    }
+    <LPAREN> [ArgumentList()] <RPAREN>
+}
+
+void ArgumentList() #ArgumentList : {}
+{
+    Exp() (<COMMA> Exp())*
+}
+
+void WriteStatement() #WriteStatement : {}
+{
+    <WRITE> <LPAREN> Exp() <RPAREN> <SEMICOLON>
+}
+
+void WritelnStatement() #WritelnStatement : {}
+{
+    <WRITELN> <LPAREN> Exp() <RPAREN> <SEMICOLON>
+}
+
+void ReturnStatement() #ReturnStatement : {}
+{
+    <RETURN> [Exp()] <SEMICOLON>
+}
+
+void IfStatement() #IfStatement : {}
+{
+    <IF> <LPAREN> Exp() <RPAREN> Block()
+    [ <ELSE> Block() ]
+}
+
+void WhileStatement() #WhileStatement : {}
+{
+    <WHILE> <LPAREN> Exp() <RPAREN> Block()
 }
 
 /*
@@ -89,9 +237,8 @@ void Terme() #void : {}
 }
 
 /*
- * fact: supported literals and parenthesized expressions
- * The full PDF grammar also includes identifiers, method calls,
- * array access, length, unary minus, and other forms.
+ * fact: literals, identifiers, method calls, unary operators, and
+ * parenthesized expressions.
  */
 void Fact() #void : { Token t; }
 {
@@ -110,4 +257,12 @@ void Fact() #void : { Token t; }
     <MINUS> Fact() #MoinsUnaire(1)
   |
     "(" Exp() ")"
+  |
+    LOOKAHEAD(<IDENTIFIER> <LPAREN>) MethodCall()
+  |
+    t=<IDENTIFIER>
+    {
+        jjtThis.jjtSetValue(t.image);
+    }
+    #Identifier
 }

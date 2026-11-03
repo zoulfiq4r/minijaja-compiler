@@ -24,6 +24,65 @@ public class MiniJajaServiceTest {
     }
 
     @Test
+    void executesAssignmentsCallsConditionalsLoopsAndOutput() throws Exception {
+        MiniJajaService service = new MiniJajaService();
+        service.compile("""
+                int sum(int limit) {
+                    int index = 0;
+                    int total = 0;
+                    while (limit > index) {
+                        total = total + index;
+                        index = index + 1;
+                    }
+                    return total;
+                }
+
+                boolean isTen(int value) {
+                    return value == 10;
+                }
+
+                void announce(int value) {
+                    write(value);
+                }
+
+                void main() {
+                    int result = sum(5);
+                    if (isTen(result)) {
+                        announce(result);
+                    } else {
+                        writeln(false);
+                    }
+                    if (result > 10) {
+                        writeln(false);
+                    } else {
+                        writeln(true);
+                    }
+                }
+                """);
+
+        assertEquals("10true" + System.lineSeparator(), service.execute());
+    }
+
+    @Test
+    void rejectsReturningWrongType() throws Exception {
+        MiniJajaService service = new MiniJajaService();
+        service.compile("""
+                boolean value() {
+                    return 1;
+                }
+                void main() {
+                    write(value());
+                }
+                """);
+
+        MiniJajaException exception = assertThrows(
+                MiniJajaException.class,
+                service::execute
+        );
+        assertTrue(exception.getMessage().contains("return value of value requires boolean"));
+    }
+
+    @Test
     void executeWithoutProgramGivesError() {
         assertThrows(MiniJajaException.class, () -> new MiniJajaService().execute());
     }

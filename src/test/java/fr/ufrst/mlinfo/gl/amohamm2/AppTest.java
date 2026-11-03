@@ -12,15 +12,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class AppTest {
 
-    private Object evaluateExpression(String expression) throws Exception {
+    private SimpleNode parseProgram(String source) throws Exception {
         ByteArrayInputStream in = new ByteArrayInputStream(
-                expression.getBytes(StandardCharsets.UTF_8)
+                source.getBytes(StandardCharsets.UTF_8)
         );
 
         MiniJajaParser parser = new MiniJajaParser(in);
-        SimpleNode root = parser.parse();
+        return parser.parse();
+    }
 
-        return root.evaluate();
+    private Object evaluateExpression(String expression) throws Exception {
+        return parseProgram(expression).evaluate();
     }
 
     private int evaluateExpressionInt(String expression) throws Exception {
@@ -40,6 +42,33 @@ public class AppTest {
                 "Expected a boolean result for: " + expression);
 
         return (Boolean) result;
+    }
+
+    @Test
+    public void testMethodReturnTypes() throws Exception {
+        SimpleNode program = parseProgram(
+                "int count(int amount, boolean enabled) { return 42; } "
+                        + "boolean isReady() { return true; } "
+                        + "void reset() { return; }"
+        );
+
+        assertEquals(3, program.jjtGetNumChildren());
+        assertMethodType(program, 0, "count", "int");
+        assertMethodType(program, 1, "isReady", "boolean");
+        assertMethodType(program, 2, "reset", "void");
+    }
+
+    private void assertMethodType(
+            SimpleNode program,
+            int methodIndex,
+            String methodName,
+            String returnType
+    ) {
+        SimpleNode method = (SimpleNode) program.jjtGetChild(methodIndex);
+        SimpleNode type = (SimpleNode) method.jjtGetChild(0);
+
+        assertEquals(methodName, method.jjtGetValue());
+        assertEquals(returnType, type.jjtGetValue());
     }
 
     // =========================

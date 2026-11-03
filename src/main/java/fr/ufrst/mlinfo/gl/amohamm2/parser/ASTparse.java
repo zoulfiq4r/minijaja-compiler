@@ -14,7 +14,7 @@ class ASTparse extends SimpleNode {
 
   @Override
   public Object evaluate() {
-      return ((SimpleNode) jjtGetChild(0)).evaluate();
+      return new MiniJajaInterpreter().execute(this);
   }
 
 }
