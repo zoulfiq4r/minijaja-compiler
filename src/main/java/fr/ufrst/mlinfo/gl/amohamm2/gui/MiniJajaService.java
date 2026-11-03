@@ -38,7 +38,7 @@ public class MiniJajaService {
         try {
             compiled = new MiniJajaParser(
                 new StringReader(source)
-            ).parseProgram();
+            ).parse();
 
         } catch (ParseException | TokenMgrError e) {
             throw new MiniJajaException(
