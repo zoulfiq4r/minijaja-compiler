@@ -111,6 +111,7 @@
                 <executions>
                     <execution>
                         <id>jjtree-javacc</id>
+                        <phase>generate-sources</phase>
                         <goals>
                             <goal>jjtree-javacc</goal>
                         </goals>
@@ -119,6 +120,8 @@
                 <configuration>
                     <multi>true</multi>
                     <isStatic>false</isStatic>
+                    <interimDirectory>${project.build.directory}/generated-sources/jjtree</interimDirectory>
+                    <outputDirectory>${project.build.directory}/generated-sources/javacc</outputDirectory>
                 </configuration>
             </plugin>
         </plugins>

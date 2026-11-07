@@ -2,6 +2,8 @@
 options {
   MULTI = true;
   STATIC = false;
+  VISITOR = true;
+  NODE_EXTENDS = "fr.ufrst.mlinfo.gl.amohamm2.parser.EvaluableNode";
 }
 
 PARSER_BEGIN(MiniJajaParser)
