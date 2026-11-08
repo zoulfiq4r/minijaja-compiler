@@ -10,8 +10,13 @@
     "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
     "mounts": [
         "source=maven-cache,target=/root/.m2,type=volume",
-        "source=${localEnv:HOME}/.gitconfig,target=/root/.gitconfig,type=bind"
+        "source=${localEnv:HOME}/.gitconfig,target=/root/.gitconfig,type=bind",
+        "source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind"
     ],
+    "containerEnv": {
+        "DISPLAY": "${localEnv:DISPLAY}",
+        "LIBGL_ALWAYS_SOFTWARE": "1"
+    },
     "remoteEnv": {
         "MAVEN_MASTER_PASSWORD": "${localEnv:MAVEN_MASTER_PASSWORD}",
         "MAVEN_ENT_PASSWORD": "${localEnv:MAVEN_ENT_PASSWORD}",
