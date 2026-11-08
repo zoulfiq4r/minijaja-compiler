@@ -117,7 +117,13 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         return left / right;
     }
 
-    @Override public Object visit(ASTNon node, Object data) { return !bool(child(node, 0), "!"); }
+    @Override public Object visit(ASTNon node, Object data) {
+    Object value = child(node, 0);
+    if (!(value instanceof Boolean)) {
+        throw new RuntimeException("Type error: '!' requires a boolean");
+    }
+    return !((Boolean) value);
+}
     @Override public Object visit(ASTMoinsUnaire node, Object data) {
         return -integer(child(node, 0), "unary -");
     }

@@ -28,7 +28,7 @@
          <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-controls</artifactId>
-            <version>21.0.2</version>
+            <version>25.0.2</version>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
@@ -121,6 +121,7 @@
                     <multi>true</multi>
                     <isStatic>false</isStatic>
                     <interimDirectory>${project.build.directory}/generated-sources/jjtree</interimDirectory>
+                    <visitor>true</visitor>
                     <outputDirectory>${project.build.directory}/generated-sources/javacc</outputDirectory>
                 </configuration>
             </plugin>
