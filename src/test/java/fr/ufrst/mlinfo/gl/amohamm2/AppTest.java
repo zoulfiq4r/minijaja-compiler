@@ -41,6 +41,17 @@ public class AppTest {
 
         return (Boolean) result;
     }
+    
+
+    private SimpleNode parseProgram(String program) throws Exception {
+        ByteArrayInputStream in = new ByteArrayInputStream(
+            program.getBytes(StandardCharsets.UTF_8)
+        );
+
+        MiniJajaParser parser = new MiniJajaParser(in);
+        return parser.parseProgram();
+    }
+
 
     // =========================
     // Arithmetic tests
@@ -263,4 +274,222 @@ public class AppTest {
                 exception.getMessage()
         );
     }
+
+    // ================================
+    // IF tests
+    // ================================
+
+    @Test
+    void testIfWithoutElse() throws Exception {
+        String program =
+            "if (5 > 3) {" +
+            "} ;";
+
+        SimpleNode root = parseProgram(program);
+
+        assertNotNull(root);
+    }
+
+    @Test
+    void testIfWithElse() throws Exception {
+        String program =
+            "if (5 == 5) {" +
+            "} else {" +
+            "} ;";
+
+        SimpleNode root = parseProgram(program);
+
+        assertNotNull(root);
+    }
+
+    @Test
+    void testIfElseFalseCondition() throws Exception {
+        String program =
+            "if (5 > 10) {" +
+            "} else {" +
+            "} ;";
+
+        SimpleNode root = parseProgram(program);
+
+        assertNotNull(root);
+    }
+
+
+    // ================================
+    // WHILE tests
+    // ================================
+
+    @Test
+    void testWhileLoop() throws Exception {
+        String program =
+            "while (5 > 3) {" +
+            "} ;";
+
+        SimpleNode root = parseProgram(program);
+
+        assertNotNull(root);
+    }
+
+    @Test
+    void testWhileWithFalseCondition() throws Exception {
+        String program =
+            "while (5 > 10) {" +
+            "} ;";
+
+        SimpleNode root = parseProgram(program);
+
+        assertNotNull(root);
+    }
+
+
+    // ================================
+    // Nested control-flow tests
+    // ================================
+
+    @Test
+    void testIfInsideWhile() throws Exception {
+        String program =
+            "while (5 > 3) {" +
+                "if (2 == 2) {" +
+                "} ;" +
+            "} ;";
+
+        SimpleNode root = parseProgram(program);
+
+        assertNotNull(root);
+    }
+
+    @Test
+    void testWhileInsideIf() throws Exception {
+        String program =
+            "if (5 > 3) {" +
+                "while (2 == 2) {" +
+                "} ;" +
+            "} else {" +
+            "} ;";
+
+        SimpleNode root = parseProgram(program);
+
+        assertNotNull(root);
+    }
+
+    @Test
+    void testNestedIfElse() throws Exception {
+        String program =
+            "if (5 > 3) {" +
+                "if (2 == 2) {" +
+                "} else {" +
+                "} ;" +
+            "} else {" +
+            "} ;";
+
+        SimpleNode root = parseProgram(program);
+
+        assertNotNull(root);
+    }
+
+
+    // ================================
+    // WRITE tests
+    // ================================
+
+    @Test
+    void testWriteNumber() throws Exception {
+        String program =
+            "write(1);";
+
+        SimpleNode root = parseProgram(program);
+
+        assertNotNull(root);
+    }
+
+    @Test
+    void testWritelnNumber() throws Exception {
+        String program =
+            "writeln(1);";
+
+        SimpleNode root = parseProgram(program);
+
+        assertNotNull(root);
+    }
+
+    @Test
+    void testWriteString() throws Exception {
+        String program =
+            "write(\"Hello MiniJaja\");";
+
+        SimpleNode root = parseProgram(program);
+
+        assertNotNull(root);
+    }
+
+    @Test
+    void testWritelnString() throws Exception {
+        String program =
+            "writeln(\"Hello MiniJaja\");";
+
+        SimpleNode root = parseProgram(program);
+
+        assertNotNull(root);
+    }
+
+
+    // ================================
+    // WRITE inside IF / WHILE tests
+    // ================================
+
+    @Test
+    void testWriteInsideIf() throws Exception {
+        String program =
+            "if (3 > 1) {" +
+                "write(1);" +
+            "};";
+
+        SimpleNode root = parseProgram(program);
+
+        assertNotNull(root);
+    }
+
+    @Test
+    void testWritelnInsideIfElse() throws Exception {
+        String program =
+            "if (3 > 1) {" +
+                "writeln(\"True\");" +
+            "} else {" +
+                "writeln(\"False\");" +
+            "};";
+
+        SimpleNode root = parseProgram(program);
+
+        assertNotNull(root);
+    }
+
+    @Test
+    void testWriteInsideWhile() throws Exception {
+        String program =
+            "while (3 > 1) {" +
+                "write(1);" +
+            "};";
+
+        SimpleNode root = parseProgram(program);
+
+        assertNotNull(root);
+    }
+
+    @Test
+    void testIfWriteAndWritelnExecution() throws Exception {
+        String program =
+            "if (3 > 1) {" +
+                "write(1);" +
+                "writeln(\"Hello MiniJaja\");" +
+            "};";
+
+        SimpleNode root = parseProgram(program);
+
+        assertEquals(
+            "1Hello MiniJaja" + System.lineSeparator(),
+            root.evaluate()
+        );
+    }
+
 }

@@ -8,6 +8,15 @@ RUN apt-get update \
         git \
         curl \
         vim \
+        libasound2t64 \
+        libgl1 \
+        libgtk-3-0 \
+        libx11-6 \
+        libxext6 \
+        libxi6 \
+        libxrandr2 \
+        libxrender1 \
+        libxtst6 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /workspace
