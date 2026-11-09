@@ -43,10 +43,15 @@ TOKEN : {
   | < WRITE : "write" >
   | < WRITELN : "writeln" >
 
+  | < VAR : "var" >
+  | < CONST : "const" >
+
   | < TRUE : "true" >
   | < FALSE : "false" >
 
   | < NOMBRE : (["0"-"9"])+ >
+
+  | < IDENT : ["a"-"z","A"-"Z","_"] (["a"-"z","A"-"Z","_","0"-"9"])* >
 
   | < STRING : "\"" (~["\"", "\n", "\r"])* "\"" >
 }
@@ -88,6 +93,9 @@ void Instr() #void : {}
     | Tantque()
     | Ecrire()
     | Ecrireln()
+    | VarDecl()
+    | ConstDecl()
+    | Affect()
 }
 
 
@@ -129,6 +137,45 @@ void Ecrire() #Ecrire : {}
 void Ecrireln() #Ecrireln : {}
 {
     <WRITELN> "(" ( Exp() | Chaine() ) ")"
+}
+
+
+// Variable declaration: var x = 5; or var x;
+
+void VarDecl() #VarDecl : {
+    Token t;
+}
+{
+    <VAR> t=<IDENT> [ "=" Exp() ]
+    {
+        jjtThis.jjtSetValue(t.image);
+    }
+}
+
+
+// Constant declaration: const x = 5; or const x; (uninitialized becomes VCST)
+
+void ConstDecl() #ConstDecl : {
+    Token t;
+}
+{
+    <CONST> t=<IDENT> [ "=" Exp() ]
+    {
+        jjtThis.jjtSetValue(t.image);
+    }
+}
+
+
+// Assignment: x = 5;
+
+void Affect() #Affect : {
+    Token t;
+}
+{
+    t=<IDENT> "=" Exp()
+    {
+        jjtThis.jjtSetValue(t.image);
+    }
 }
 
 
@@ -205,6 +252,12 @@ void Fact() #void : {
     | <NOT> Fact() #Non(1)
 
     | <MINUS> Fact() #MoinsUnaire(1)
+
+    | t=<IDENT>
+      {
+          jjtThis.jjtSetValue(t.image);
+      }
+      #Id
 
     | "(" Exp() ")"
 }

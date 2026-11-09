@@ -1,7 +1,15 @@
 package fr.ufrst.mlinfo.gl.amohamm2.parser;
 
+import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
+import fr.ufrst.mlinfo.gl.amohamm2.memory.Type;
+import fr.ufrst.mlinfo.gl.amohamm2.memory.Nature;
+import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.*;
+
 /** Evaluates MiniJaja ASTs using JJTree's generated visitor interface. */
 public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
+
+    private final Memory memory = new Memory();
+
     private Object child(SimpleNode node, int index) {
         return ((Node) node.jjtGetChild(index)).jjtAccept(this, null);
     }
@@ -118,13 +126,91 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     }
 
     @Override public Object visit(ASTNon node, Object data) {
-    Object value = child(node, 0);
-    if (!(value instanceof Boolean)) {
-        throw new RuntimeException("Type error: '!' requires a boolean");
+        Object value = child(node, 0);
+        if (!(value instanceof Boolean)) {
+            throw new RuntimeException("Type error: '!' requires a boolean");
+        }
+        return !((Boolean) value);
     }
-    return !((Boolean) value);
-}
     @Override public Object visit(ASTMoinsUnaire node, Object data) {
         return -integer(child(node, 0), "unary -");
+    }
+
+    // Variable reference: x
+    @Override public Object visit(ASTId node, Object data) {
+        String name = (String) node.jjtGetValue();
+        try {
+            return memory.getVal(name);
+        } catch (UninitializedVariableException e) {
+            throw new RuntimeException("Variable '" + name + "' is not initialized");
+        } catch (UndeclaredVariableException e) {
+            throw new RuntimeException("Variable '" + name + "' is not declared");
+        }
+    }
+
+    // Variable declaration: var x = 5; or var x;
+    @Override public Object visit(ASTVarDecl node, Object data) {
+        String name = (String) node.jjtGetValue();
+        int numChildren = node.jjtGetNumChildren();
+
+        if (numChildren == 0) {
+            // var x; (uninitialized)
+            memory.declVar(name, (Object) null, Type.INT); // default to INT, type will be inferred on first assign
+        } else {
+            // var x = expr;
+            Object value = child(node, 0);
+            Type type = inferType(value);
+            memory.declVar(name, value, type);
+        }
+        return "";
+    }
+
+    // Constant declaration: const x = 5; or const x;
+    @Override public Object visit(ASTConstDecl node, Object data) {
+        String name = (String) node.jjtGetValue();
+        int numChildren = node.jjtGetNumChildren();
+
+        if (numChildren == 0) {
+            // const x; (uninitialized constant = VCST)
+            memory.declCst(name, (Object) null, Type.INT);
+        } else {
+            // const x = expr;
+            Object value = child(node, 0);
+            Type type = inferType(value);
+            memory.declCst(name, value, type);
+        }
+        return "";
+    }
+
+    // Assignment: x = 5;
+    @Override public Object visit(ASTAffect node, Object data) {
+        String name = (String) node.jjtGetValue();
+        Object value = child(node, 0);
+
+        // Type check: if variable exists, ensure compatible type
+        if (memory.contient(name)) {
+            Type varType = memory.sorte(name);
+            if (value != null && !varType.isCompatible(value)) {
+                throw new RuntimeException("Type error: cannot assign " + value.getClass().getSimpleName() +
+                    " to variable '" + name + "' of type " + varType);
+            }
+        }
+
+        try {
+            memory.affecterVal(name, value);
+        } catch (UndeclaredVariableException e) {
+            throw new RuntimeException("Variable '" + name + "' is not declared");
+        } catch (ConstantReassignmentException e) {
+            throw new RuntimeException("Cannot reassign constant '" + name + "'");
+        } catch (TypeMismatchException e) {
+            throw new RuntimeException("Type mismatch for variable '" + name + "'");
+        }
+        return "";
+    }
+
+    private Type inferType(Object value) {
+        if (value instanceof Integer) return Type.INT;
+        if (value instanceof Boolean) return Type.BOOLEAN;
+        return Type.INT; // default
     }
 }
