@@ -100,6 +100,12 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         return left > right;
     }
 
+    @Override public Object visit(ASTLessThan node, Object data) {
+        int left = integer(child(node, 0), "<");
+        int right = integer(child(node, 1), "<");
+        return left < right;
+    }
+
     @Override public Object visit(ASTPlus node, Object data) {
         int left = integer(child(node, 0), "+");
         int right = integer(child(node, 1), "+");
@@ -234,44 +240,118 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         return Type.INT; // default
     }
 
-    // Typed variable declaration: int x = 5; or int x;
-    @Override public Object visit(ASTTypedVarDeclInt node, Object data) {
-        String name = (String) node.jjtGetValue();
-        int numChildren = node.jjtGetNumChildren();
+    // Typed array declarations: int arr[10]; boolean flags[5];
+    // Value format: "name|int_array" or "name|boolean_array"
+    @Override public Object visit(ASTTypedArrayDecl node, Object data) {
+        String value = (String) node.jjtGetValue();
+        String[] parts = value.split("\\|", 2);
+        String name = parts[0];
+        String typeStr = parts.length > 1 ? parts[1] : "int";
+        Type type = typeStr.contains("int") ? Type.INT : Type.BOOLEAN;
 
+        int numChildren = node.jjtGetNumChildren();
+        if (numChildren != 1) {
+            throw new RuntimeException("Array declaration requires size expression");
+        }
+        Object sizeObj = child(node, 0);
+        int size = integer(sizeObj, "array size");
+        if (size < 0) {
+            throw new RuntimeException("Array size must be non-negative");
+        }
+        memory.declTab(name, size, type);
+        return "";
+    }
+
+    // Typed variable declarations: int x = 5; int x; boolean flag = true; boolean flag;
+    // Value format: "name|int_var" or "name|boolean_var"
+    @Override public Object visit(ASTTypedVarDecl node, Object data) {
+        String value = (String) node.jjtGetValue();
+        String[] parts = value.split("\\|", 2);
+        String name = parts[0];
+        String typeStr = parts.length > 1 ? parts[1] : "int";
+        Type type = typeStr.contains("int") ? Type.INT : Type.BOOLEAN;
+
+        int numChildren = node.jjtGetNumChildren();
         if (numChildren == 0) {
-            // int x; (uninitialized)
-            memory.declVar(name, (Object) null, Type.INT);
+            // Uninitialized: int x; or boolean flag;
+            memory.declVar(name, (Object) null, type);
         } else {
-            // int x = expr;
-            Object value = child(node, 0);
-            if (!Type.INT.isCompatible(value)) {
+            // Initialized: int x = expr; or boolean flag = expr;
+            Object initValue = child(node, 0);
+            if (!type.isCompatible(initValue)) {
                 throw new RuntimeException("Type error: cannot assign " +
-                    (value != null ? value.getClass().getSimpleName() : "null") + " to variable '" + name + "' of type int");
+                    (initValue != null ? initValue.getClass().getSimpleName() : "null") + " to variable '" + name + "' of type " + type.name().toLowerCase());
             }
-            memory.declVar(name, value, Type.INT);
+            memory.declVar(name, initValue, type);
         }
         return "";
     }
 
-    // Typed variable declaration: boolean flag = true; or boolean flag;
-    @Override public Object visit(ASTTypedVarDeclBoolean node, Object data) {
+    // Array assignment: arr[i] = 5;
+    @Override public Object visit(ASTArrayAssign node, Object data) {
         String name = (String) node.jjtGetValue();
         int numChildren = node.jjtGetNumChildren();
 
-        if (numChildren == 0) {
-            // boolean flag; (uninitialized)
-            memory.declVar(name, (Object) null, Type.BOOLEAN);
-        } else {
-            // boolean flag = expr;
-            Object value = child(node, 0);
-            if (!Type.BOOLEAN.isCompatible(value)) {
-                throw new RuntimeException("Type error: cannot assign " +
-                    (value != null ? value.getClass().getSimpleName() : "null") + " to variable '" + name + "' of type boolean");
+        if (numChildren != 2) {
+            throw new RuntimeException("Array assignment requires index and value");
+        }
+        Object indexObj = child(node, 0);
+        Object valueObj = child(node, 1);
+
+        int index = integer(indexObj, "array index");
+
+        // Type check: array must exist and value must match element type
+        if (memory.contient(name)) {
+            Type arrayType = memory.sorte(name);
+            if (valueObj != null && !arrayType.isCompatible(valueObj)) {
+                throw new RuntimeException("Type error: cannot assign " + valueObj.getClass().getSimpleName() +
+                    " to array '" + name + "' of element type " + arrayType);
             }
-            memory.declVar(name, value, Type.BOOLEAN);
+        }
+
+        try {
+            memory.setArrayElement(name, index, valueObj);
+        } catch (UndeclaredVariableException e) {
+            throw new RuntimeException("Array '" + name + "' is not declared");
+        } catch (MemoryException e) {
+            throw new RuntimeException(e.getMessage());
         }
         return "";
     }
 
+    // Array access: arr[i]
+    @Override public Object visit(ASTArrayAccess node, Object data) {
+        String name = (String) node.jjtGetValue();
+        int numChildren = node.jjtGetNumChildren();
+
+        if (numChildren != 1) {
+            throw new RuntimeException("Array access requires index expression");
+        }
+        Object indexObj = child(node, 0);
+        int index = integer(indexObj, "array index");
+
+        try {
+            return memory.getArrayElement(name, index);
+        } catch (UndeclaredVariableException e) {
+            throw new RuntimeException("Array '" + name + "' is not declared");
+        } catch (UninitializedVariableException e) {
+            throw new RuntimeException("Array element '" + name + "[" + index + "]' is not initialized");
+        } catch (MemoryException e) {
+            throw new RuntimeException(e.getMessage());
+        }
     }
+
+    // Array length: length(arr)
+    @Override public Object visit(ASTLength node, Object data) {
+        String name = (String) node.jjtGetValue();
+
+        try {
+            return memory.arrayLength(name);
+        } catch (UndeclaredVariableException e) {
+            throw new RuntimeException("Array '" + name + "' is not declared");
+        } catch (MemoryException e) {
+            throw new RuntimeException(e.getMessage());
+        }
+    }
+
+}

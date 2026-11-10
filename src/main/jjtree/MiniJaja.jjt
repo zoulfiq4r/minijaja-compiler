@@ -28,6 +28,7 @@ SKIP : {
 TOKEN : {
     < EQUAL : "==" >
   | < GT : ">" >
+  | < LT : "<" >
   | < AND : "&&" >
   | < OR : "||" >
   | < PLUS : "+" >
@@ -48,6 +49,8 @@ TOKEN : {
 
   | < T_INT : "int" >
   | < T_BOOLEAN : "boolean" >
+
+  | < LENGTH : "length" >
 
   | < TRUE : "true" >
   | < FALSE : "false" >
@@ -98,8 +101,9 @@ void Instr() #void : {}
     | Ecrireln()
     | VarDecl()
     | ConstDecl()
-    | TypedVarDeclInt()
-    | TypedVarDeclBoolean()
+    | LOOKAHEAD(3) TypedArrayDecl()
+    | TypedVarDecl()
+    | LOOKAHEAD(20) ArrayAssign()
     | Affect()
 }
 
@@ -173,13 +177,24 @@ void ConstDecl() #ConstDecl : {
 }
 
 
-// Assignment: x = 5;
+// Assignment: x = 5; or arr[i] = 5;
+// ArrayAssign and simple Affect are separate productions to generate correct nodes
 
 void Affect() #Affect : {
     Token t;
 }
 {
     t=<IDENT> "=" Exp()
+    {
+        jjtThis.jjtSetValue(t.image);
+    }
+}
+
+void ArrayAssign() #ArrayAssign : {
+    Token t;
+}
+{
+    t=<IDENT> "[" Exp() "]" "=" Exp()
     {
         jjtThis.jjtSetValue(t.image);
     }
@@ -195,28 +210,30 @@ void Type() #void : {}
 }
 
 
-// Typed variable declaration: int x = 5; or int x;
+// Typed array declarations: int arr[10]; boolean flags[5];
 
-void TypedVarDeclInt() #TypedVarDeclInt : {
+void TypedArrayDecl() #TypedArrayDecl : {
     Token t;
+    String kind;
 }
 {
-    <T_INT> t=<IDENT> [ "=" Exp() ]
+    (<T_INT> { kind = "int"; } | <T_BOOLEAN> { kind = "boolean"; }) t=<IDENT> "[" Exp() "]"
     {
-        jjtThis.jjtSetValue(t.image);
+        jjtThis.jjtSetValue(t.image + "|" + kind + "_array");
     }
 }
 
 
-// Typed variable declaration: boolean flag = true; or boolean flag;
+// Typed variable declarations: int x = 5; int x; boolean flag = true; boolean flag;
 
-void TypedVarDeclBoolean() #TypedVarDeclBoolean : {
+void TypedVarDecl() #TypedVarDecl : {
     Token t;
+    String kind;
 }
 {
-    <T_BOOLEAN> t=<IDENT> [ "=" Exp() ]
+    (<T_INT> { kind = "int"; } | <T_BOOLEAN> { kind = "boolean"; }) t=<IDENT> [ "=" Exp() ]
     {
-        jjtThis.jjtSetValue(t.image);
+        jjtThis.jjtSetValue(t.image + "|" + kind + "_var");
     }
 }
 
@@ -255,6 +272,7 @@ void Exp1() #void : {}
     (
         <EQUAL> Exp2() #Equal(2)
       | <GT> Exp2() #GreaterThan(2)
+      | <LT> Exp2() #LessThan(2)
     )*
 }
 
@@ -297,6 +315,10 @@ void Fact() #void : {
 
     | <MINUS> Fact() #MoinsUnaire(1)
 
+    | <LENGTH> "(" t=<IDENT> ")" { jjtThis.jjtSetValue(t.image); } #Length
+
+    | LOOKAHEAD(2) ArrayAccess()
+
     | t=<IDENT>
       {
           jjtThis.jjtSetValue(t.image);
@@ -304,4 +326,16 @@ void Fact() #void : {
       #Id
 
     | "(" Exp() ")"
+}
+
+
+// Array access: arr[exp]
+void ArrayAccess() #ArrayAccess : {
+    Token t;
+}
+{
+    t=<IDENT> "[" Exp() "]"
+    {
+        jjtThis.jjtSetValue(t.image);
+    }
 }
