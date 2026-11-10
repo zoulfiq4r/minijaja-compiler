@@ -46,6 +46,9 @@ TOKEN : {
   | < VAR : "var" >
   | < CONST : "const" >
 
+  | < T_INT : "int" >
+  | < T_BOOLEAN : "boolean" >
+
   | < TRUE : "true" >
   | < FALSE : "false" >
 
@@ -95,6 +98,8 @@ void Instr() #void : {}
     | Ecrireln()
     | VarDecl()
     | ConstDecl()
+    | TypedVarDeclInt()
+    | TypedVarDeclBoolean()
     | Affect()
 }
 
@@ -153,15 +158,17 @@ void VarDecl() #VarDecl : {
 }
 
 
-// Constant declaration: const x = 5; or const x; (uninitialized becomes VCST)
+// Constant declaration: const x = 5; or const x; or const int x = 5; or const int x; or const boolean flag = true; or const boolean flag;
 
 void ConstDecl() #ConstDecl : {
     Token t;
+    String typeName;
 }
 {
-    <CONST> t=<IDENT> [ "=" Exp() ]
+    <CONST> ( <T_INT> { typeName = "int"; } | <T_BOOLEAN> { typeName = "boolean"; } | { typeName = null; } ) t=<IDENT> [ "=" Exp() ]
     {
-        jjtThis.jjtSetValue(t.image);
+        String value = t.image + (typeName != null ? "|" + typeName : "");
+        jjtThis.jjtSetValue(value);
     }
 }
 
@@ -177,6 +184,43 @@ void Affect() #Affect : {
         jjtThis.jjtSetValue(t.image);
     }
 }
+
+
+// Type: int | boolean (no node generation, just used in declarations)
+
+void Type() #void : {}
+{
+    <T_INT>
+  | <T_BOOLEAN>
+}
+
+
+// Typed variable declaration: int x = 5; or int x;
+
+void TypedVarDeclInt() #TypedVarDeclInt : {
+    Token t;
+}
+{
+    <T_INT> t=<IDENT> [ "=" Exp() ]
+    {
+        jjtThis.jjtSetValue(t.image);
+    }
+}
+
+
+// Typed variable declaration: boolean flag = true; or boolean flag;
+
+void TypedVarDeclBoolean() #TypedVarDeclBoolean : {
+    Token t;
+}
+{
+    <T_BOOLEAN> t=<IDENT> [ "=" Exp() ]
+    {
+        jjtThis.jjtSetValue(t.image);
+    }
+}
+
+
 
 
 // String literal

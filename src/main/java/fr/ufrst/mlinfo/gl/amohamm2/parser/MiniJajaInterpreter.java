@@ -165,19 +165,39 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         return "";
     }
 
-    // Constant declaration: const x = 5; or const x;
+    // Constant declaration: const x = 5; or const x; or const int x = 5; or const int x; or const boolean flag = true; or const boolean flag;
     @Override public Object visit(ASTConstDecl node, Object data) {
-        String name = (String) node.jjtGetValue();
+        String value = (String) node.jjtGetValue();
+
+        // Parse name and optional type: "name" or "name|int" or "name|boolean"
+        String name;
+        Type declaredType = null;
+        if (value.contains("|")) {
+            String[] parts = value.split("\\|", 2);
+            name = parts[0];
+            String typeStr = parts[1];
+            if ("int".equals(typeStr)) declaredType = Type.INT;
+            else if ("boolean".equals(typeStr)) declaredType = Type.BOOLEAN;
+        } else {
+            name = value;
+        }
+
         int numChildren = node.jjtGetNumChildren();
 
         if (numChildren == 0) {
-            // const x; (uninitialized constant = VCST)
-            memory.declCst(name, (Object) null, Type.INT);
+            // const x; or const int x; or const boolean flag;
+            Type type = (declaredType != null) ? declaredType : Type.INT;
+            memory.declCst(name, (Object) null, type);
         } else {
-            // const x = expr;
-            Object value = child(node, 0);
-            Type type = inferType(value);
-            memory.declCst(name, value, type);
+            // const x = expr; or const int x = expr; or const boolean flag = expr;
+            Object initValue = child(node, 0);
+            Type type = (declaredType != null) ? declaredType : inferType(initValue);
+
+            if (!type.isCompatible(initValue)) {
+                throw new RuntimeException("Type error: cannot assign " +
+                    (initValue != null ? initValue.getClass().getSimpleName() : "null") + " to constant '" + name + "' of type " + type.name().toLowerCase());
+            }
+            memory.declCst(name, initValue, type);
         }
         return "";
     }
@@ -213,4 +233,45 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         if (value instanceof Boolean) return Type.BOOLEAN;
         return Type.INT; // default
     }
-}
+
+    // Typed variable declaration: int x = 5; or int x;
+    @Override public Object visit(ASTTypedVarDeclInt node, Object data) {
+        String name = (String) node.jjtGetValue();
+        int numChildren = node.jjtGetNumChildren();
+
+        if (numChildren == 0) {
+            // int x; (uninitialized)
+            memory.declVar(name, (Object) null, Type.INT);
+        } else {
+            // int x = expr;
+            Object value = child(node, 0);
+            if (!Type.INT.isCompatible(value)) {
+                throw new RuntimeException("Type error: cannot assign " +
+                    (value != null ? value.getClass().getSimpleName() : "null") + " to variable '" + name + "' of type int");
+            }
+            memory.declVar(name, value, Type.INT);
+        }
+        return "";
+    }
+
+    // Typed variable declaration: boolean flag = true; or boolean flag;
+    @Override public Object visit(ASTTypedVarDeclBoolean node, Object data) {
+        String name = (String) node.jjtGetValue();
+        int numChildren = node.jjtGetNumChildren();
+
+        if (numChildren == 0) {
+            // boolean flag; (uninitialized)
+            memory.declVar(name, (Object) null, Type.BOOLEAN);
+        } else {
+            // boolean flag = expr;
+            Object value = child(node, 0);
+            if (!Type.BOOLEAN.isCompatible(value)) {
+                throw new RuntimeException("Type error: cannot assign " +
+                    (value != null ? value.getClass().getSimpleName() : "null") + " to variable '" + name + "' of type boolean");
+            }
+            memory.declVar(name, value, Type.BOOLEAN);
+        }
+        return "";
+    }
+
+    }
