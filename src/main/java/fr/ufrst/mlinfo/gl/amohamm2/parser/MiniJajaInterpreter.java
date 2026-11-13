@@ -47,13 +47,13 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     }
 
     @Override public Object visit(ASTSi node, Object data) {
-        if (bool(child(node, 0), "if")) return child(node, 1);
+        if (bool(child(node, 0), "si")) return child(node, 1);
         return node.jjtGetNumChildren() > 2 ? child(node, 2) : "";
     }
 
     @Override public Object visit(ASTTantque node, Object data) {
         StringBuilder output = new StringBuilder();
-        while (bool(child(node, 0), "while")) {
+        while (bool(child(node, 0), "tantque")) {
             Object result = child(node, 1);
             if (result != null) output.append(result);
         }
@@ -66,7 +66,7 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     }
 
     @Override public Object visit(ASTChaine node, Object data) { return node.jjtGetValue(); }
-    @Override public Object visit(ASTNbre node, Object data) { return node.jjtGetValue(); }
+    @Override public Object visit(ASTNombre node, Object data) { return node.jjtGetValue(); }
     @Override public Object visit(ASTVrai node, Object data) { return Boolean.TRUE; }
     @Override public Object visit(ASTFaux node, Object data) { return Boolean.FALSE; }
 
@@ -82,7 +82,7 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         return left || right;
     }
 
-    @Override public Object visit(ASTEqual node, Object data) {
+    @Override public Object visit(ASTEgal node, Object data) {
         Object left = child(node, 0);
         Object right = child(node, 1);
         if (left == null || right == null || !left.getClass().equals(right.getClass())) {
@@ -94,13 +94,13 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         return left.equals(right);
     }
 
-    @Override public Object visit(ASTGreaterThan node, Object data) {
+    @Override public Object visit(ASTSup node, Object data) {
         int left = integer(child(node, 0), ">");
         int right = integer(child(node, 1), ">");
         return left > right;
     }
 
-    @Override public Object visit(ASTLessThan node, Object data) {
+    @Override public Object visit(ASTInf node, Object data) {
         int left = integer(child(node, 0), "<");
         int right = integer(child(node, 1), "<");
         return left < right;
@@ -143,7 +143,7 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     }
 
     // Variable reference: x
-    @Override public Object visit(ASTId node, Object data) {
+    @Override public Object visit(ASTIdent node, Object data) {
         String name = (String) node.jjtGetValue();
         try {
             return memory.getVal(name);
@@ -171,19 +171,19 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         return "";
     }
 
-    // Constant declaration: const x = 5; or const x; or const int x = 5; or const int x; or const boolean flag = true; or const boolean flag;
+    // Constant declaration: const x = 5; or const x; or const entier x = 5; or const entier x; or const booleen flag = vrai; or const booleen flag;
     @Override public Object visit(ASTConstDecl node, Object data) {
         String value = (String) node.jjtGetValue();
 
-        // Parse name and optional type: "name" or "name|int" or "name|boolean"
+        // Parse name and optional type: "name" or "name|entier" or "name|booleen"
         String name;
         Type declaredType = null;
         if (value.contains("|")) {
             String[] parts = value.split("\\|", 2);
             name = parts[0];
             String typeStr = parts[1];
-            if ("int".equals(typeStr)) declaredType = Type.INT;
-            else if ("boolean".equals(typeStr)) declaredType = Type.BOOLEAN;
+            if ("entier".equals(typeStr)) declaredType = Type.INT;
+            else if ("booleen".equals(typeStr)) declaredType = Type.BOOLEAN;
         } else {
             name = value;
         }
@@ -191,11 +191,11 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         int numChildren = node.jjtGetNumChildren();
 
         if (numChildren == 0) {
-            // const x; or const int x; or const boolean flag;
+            // const x; or const entier x; or const booleen flag;
             Type type = (declaredType != null) ? declaredType : Type.INT;
             memory.declCst(name, (Object) null, type);
         } else {
-            // const x = expr; or const int x = expr; or const boolean flag = expr;
+            // const x = expr; or const entier x = expr; or const booleen flag = expr;
             Object initValue = child(node, 0);
             Type type = (declaredType != null) ? declaredType : inferType(initValue);
 
@@ -240,14 +240,14 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         return Type.INT; // default
     }
 
-    // Typed array declarations: int arr[10]; boolean flags[5];
-    // Value format: "name|int_array" or "name|boolean_array"
-    @Override public Object visit(ASTTypedArrayDecl node, Object data) {
+    // Typed array declarations: entier tab[10]; booleen flags[5];
+    // Value format: "name|entier_tab" or "name|booleen_tab"
+    @Override public Object visit(ASTTabDecl node, Object data) {
         String value = (String) node.jjtGetValue();
         String[] parts = value.split("\\|", 2);
         String name = parts[0];
-        String typeStr = parts.length > 1 ? parts[1] : "int";
-        Type type = typeStr.contains("int") ? Type.INT : Type.BOOLEAN;
+        String typeStr = parts.length > 1 ? parts[1] : "entier";
+        Type type = typeStr.contains("entier") ? Type.INT : Type.BOOLEAN;
 
         int numChildren = node.jjtGetNumChildren();
         if (numChildren != 1) {
@@ -262,21 +262,21 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         return "";
     }
 
-    // Typed variable declarations: int x = 5; int x; boolean flag = true; boolean flag;
-    // Value format: "name|int_var" or "name|boolean_var"
-    @Override public Object visit(ASTTypedVarDecl node, Object data) {
+    // Typed variable declarations: entier x = 5; entier x; booleen flag = vrai; booleen flag;
+    // Value format: "name|entier_var" or "name|booleen_var"
+    @Override public Object visit(ASTVarDeclTyped node, Object data) {
         String value = (String) node.jjtGetValue();
         String[] parts = value.split("\\|", 2);
         String name = parts[0];
-        String typeStr = parts.length > 1 ? parts[1] : "int";
-        Type type = typeStr.contains("int") ? Type.INT : Type.BOOLEAN;
+        String typeStr = parts.length > 1 ? parts[1] : "entier";
+        Type type = typeStr.contains("entier") ? Type.INT : Type.BOOLEAN;
 
         int numChildren = node.jjtGetNumChildren();
         if (numChildren == 0) {
-            // Uninitialized: int x; or boolean flag;
+            // Uninitialized: entier x; or booleen flag;
             memory.declVar(name, (Object) null, type);
         } else {
-            // Initialized: int x = expr; or boolean flag = expr;
+            // Initialized: entier x = expr; or booleen flag = expr;
             Object initValue = child(node, 0);
             if (!type.isCompatible(initValue)) {
                 throw new RuntimeException("Type error: cannot assign " +
@@ -287,7 +287,7 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         return "";
     }
 
-    // Array assignment: arr[i] = 5;
+    // Array assignment: tab[i] = 5;
     @Override public Object visit(ASTArrayAssign node, Object data) {
         String name = (String) node.jjtGetValue();
         int numChildren = node.jjtGetNumChildren();
@@ -319,8 +319,8 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         return "";
     }
 
-    // Array access: arr[i]
-    @Override public Object visit(ASTArrayAccess node, Object data) {
+    // Array access: tab[i]
+    @Override public Object visit(ASTAccesTab node, Object data) {
         String name = (String) node.jjtGetValue();
         int numChildren = node.jjtGetNumChildren();
 
@@ -341,8 +341,8 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         }
     }
 
-    // Array length: length(arr)
-    @Override public Object visit(ASTLength node, Object data) {
+    // Array length: longueur(tab)
+    @Override public Object visit(ASTLongueur node, Object data) {
         String name = (String) node.jjtGetValue();
 
         try {

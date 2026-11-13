@@ -1,4 +1,3 @@
-
 package fr.ufrst.mlinfo.gl.amohamm2;
 
 import fr.ufrst.mlinfo.gl.amohamm2.parser.MiniJajaParser;
@@ -41,7 +40,7 @@ public class AppTest {
 
         return (Boolean) result;
     }
-    
+
 
     private SimpleNode parseProgram(String program) throws Exception {
         ByteArrayInputStream in = new ByteArrayInputStream(
@@ -162,22 +161,22 @@ public class AppTest {
 
     @Test
     public void testTrueLiteral() throws Exception {
-        assertTrue(evaluateExpressionBool("true"));
+        assertTrue(evaluateExpressionBool("vrai"));
     }
 
     @Test
     public void testFalseLiteral() throws Exception {
-        assertFalse(evaluateExpressionBool("false"));
+        assertFalse(evaluateExpressionBool("faux"));
     }
 
     @Test
     public void testBooleanEqualityTrue() throws Exception {
-        assertTrue(evaluateExpressionBool("true == true"));
+        assertTrue(evaluateExpressionBool("vrai == vrai"));
     }
 
     @Test
     public void testBooleanEqualityFalse() throws Exception {
-        assertFalse(evaluateExpressionBool("true == false"));
+        assertFalse(evaluateExpressionBool("vrai == faux"));
     }
 
     // =========================
@@ -186,37 +185,37 @@ public class AppTest {
 
     @Test
     public void testLogicalAndTrue() throws Exception {
-        assertTrue(evaluateExpressionBool("true && true"));
+        assertTrue(evaluateExpressionBool("vrai && vrai"));
     }
 
     @Test
     public void testLogicalAndFalse() throws Exception {
-        assertFalse(evaluateExpressionBool("true && false"));
+        assertFalse(evaluateExpressionBool("vrai && faux"));
     }
 
     @Test
     public void testLogicalOrTrue() throws Exception {
-        assertTrue(evaluateExpressionBool("true || false"));
+        assertTrue(evaluateExpressionBool("vrai || faux"));
     }
 
     @Test
     public void testLogicalOrFalse() throws Exception {
-        assertFalse(evaluateExpressionBool("false || false"));
+        assertFalse(evaluateExpressionBool("faux || faux"));
     }
 
     @Test
     public void testLogicalNotTrue() throws Exception {
-        assertTrue(evaluateExpressionBool("!false"));
+        assertTrue(evaluateExpressionBool("!faux"));
     }
 
     @Test
     public void testLogicalNotFalse() throws Exception {
-        assertFalse(evaluateExpressionBool("!true"));
+        assertFalse(evaluateExpressionBool("!vrai"));
     }
 
     @Test
     public void testCombinedLogicalExpression() throws Exception {
-        assertTrue(evaluateExpressionBool("5 > 3 && true"));
+        assertTrue(evaluateExpressionBool("5 > 3 && vrai"));
     }
 
     // =========================
@@ -227,7 +226,7 @@ public class AppTest {
     public void testInvalidGreaterThanType() {
         RuntimeException exception = assertThrows(
                 RuntimeException.class,
-                () -> evaluateExpression("5 > true")
+                () -> evaluateExpression("5 > vrai")
         );
 
         assertEquals(
@@ -240,7 +239,7 @@ public class AppTest {
     public void testInvalidAdditionType() {
         RuntimeException exception = assertThrows(
                 RuntimeException.class,
-                () -> evaluateExpression("5 + true")
+                () -> evaluateExpression("5 + vrai")
         );
 
         assertEquals(
@@ -253,7 +252,7 @@ public class AppTest {
     public void testInvalidLogicalAndType() {
         RuntimeException exception = assertThrows(
                 RuntimeException.class,
-                () -> evaluateExpression("5 && true")
+                () -> evaluateExpression("5 && vrai")
         );
 
         assertEquals(
@@ -276,13 +275,13 @@ public class AppTest {
     }
 
     // ================================
-    // IF tests
+    // SI (IF) tests
     // ================================
 
     @Test
     void testIfWithoutElse() throws Exception {
         String program =
-            "if (5 > 3) {" +
+            "si (5 > 3) {" +
             "} ;";
 
         SimpleNode root = parseProgram(program);
@@ -293,8 +292,8 @@ public class AppTest {
     @Test
     void testIfWithElse() throws Exception {
         String program =
-            "if (5 == 5) {" +
-            "} else {" +
+            "si (5 == 5) {" +
+            "} sinon {" +
             "} ;";
 
         SimpleNode root = parseProgram(program);
@@ -305,8 +304,8 @@ public class AppTest {
     @Test
     void testIfElseFalseCondition() throws Exception {
         String program =
-            "if (5 > 10) {" +
-            "} else {" +
+            "si (5 > 10) {" +
+            "} sinon {" +
             "} ;";
 
         SimpleNode root = parseProgram(program);
@@ -316,13 +315,13 @@ public class AppTest {
 
 
     // ================================
-    // WHILE tests
+    // TANTQUE (WHILE) tests
     // ================================
 
     @Test
     void testWhileLoop() throws Exception {
         String program =
-            "while (5 > 3) {" +
+            "tantque (5 > 3) {" +
             "} ;";
 
         SimpleNode root = parseProgram(program);
@@ -333,7 +332,7 @@ public class AppTest {
     @Test
     void testWhileWithFalseCondition() throws Exception {
         String program =
-            "while (5 > 10) {" +
+            "tantque (5 > 10) {" +
             "} ;";
 
         SimpleNode root = parseProgram(program);
@@ -349,8 +348,8 @@ public class AppTest {
     @Test
     void testIfInsideWhile() throws Exception {
         String program =
-            "while (5 > 3) {" +
-                "if (2 == 2) {" +
+            "tantque (5 > 3) {" +
+                "si (2 == 2) {" +
                 "} ;" +
             "} ;";
 
@@ -362,10 +361,10 @@ public class AppTest {
     @Test
     void testWhileInsideIf() throws Exception {
         String program =
-            "if (5 > 3) {" +
-                "while (2 == 2) {" +
+            "si (5 > 3) {" +
+                "tantque (2 == 2) {" +
                 "} ;" +
-            "} else {" +
+            "} sinon {" +
             "} ;";
 
         SimpleNode root = parseProgram(program);
@@ -376,11 +375,11 @@ public class AppTest {
     @Test
     void testNestedIfElse() throws Exception {
         String program =
-            "if (5 > 3) {" +
-                "if (2 == 2) {" +
-                "} else {" +
+            "si (5 > 3) {" +
+                "si (2 == 2) {" +
+                "} sinon {" +
                 "} ;" +
-            "} else {" +
+            "} sinon {" +
             "} ;";
 
         SimpleNode root = parseProgram(program);
@@ -390,13 +389,13 @@ public class AppTest {
 
 
     // ================================
-    // WRITE tests
+    // ECRIRE (WRITE) tests
     // ================================
 
     @Test
     void testWriteNumber() throws Exception {
         String program =
-            "write(1);";
+            "ecrire(1);";
 
         SimpleNode root = parseProgram(program);
 
@@ -406,7 +405,7 @@ public class AppTest {
     @Test
     void testWritelnNumber() throws Exception {
         String program =
-            "writeln(1);";
+            "ecrireln(1);";
 
         SimpleNode root = parseProgram(program);
 
@@ -416,7 +415,7 @@ public class AppTest {
     @Test
     void testWriteString() throws Exception {
         String program =
-            "write(\"Hello MiniJaja\");";
+            "ecrire(\"Hello MiniJaja\");";
 
         SimpleNode root = parseProgram(program);
 
@@ -426,7 +425,7 @@ public class AppTest {
     @Test
     void testWritelnString() throws Exception {
         String program =
-            "writeln(\"Hello MiniJaja\");";
+            "ecrireln(\"Hello MiniJaja\");";
 
         SimpleNode root = parseProgram(program);
 
@@ -435,14 +434,14 @@ public class AppTest {
 
 
     // ================================
-    // WRITE inside IF / WHILE tests
+    // ECRIRE inside SI / TANTQUE tests
     // ================================
 
     @Test
     void testWriteInsideIf() throws Exception {
         String program =
-            "if (3 > 1) {" +
-                "write(1);" +
+            "si (3 > 1) {" +
+                "ecrire(1);" +
             "};";
 
         SimpleNode root = parseProgram(program);
@@ -453,10 +452,10 @@ public class AppTest {
     @Test
     void testWritelnInsideIfElse() throws Exception {
         String program =
-            "if (3 > 1) {" +
-                "writeln(\"True\");" +
-            "} else {" +
-                "writeln(\"False\");" +
+            "si (3 > 1) {" +
+                "ecrireln(\"Vrai\");" +
+            "} sinon {" +
+                "ecrireln(\"Faux\");" +
             "};";
 
         SimpleNode root = parseProgram(program);
@@ -467,8 +466,8 @@ public class AppTest {
     @Test
     void testWriteInsideWhile() throws Exception {
         String program =
-            "while (3 > 1) {" +
-                "write(1);" +
+            "tantque (3 > 1) {" +
+                "ecrire(1);" +
             "};";
 
         SimpleNode root = parseProgram(program);
@@ -479,9 +478,9 @@ public class AppTest {
     @Test
     void testIfWriteAndWritelnExecution() throws Exception {
         String program =
-            "if (3 > 1) {" +
-                "write(1);" +
-                "writeln(\"Hello MiniJaja\");" +
+            "si (3 > 1) {" +
+                "ecrire(1);" +
+                "ecrireln(\"Hello MiniJaja\");" +
             "};";
 
         SimpleNode root = parseProgram(program);

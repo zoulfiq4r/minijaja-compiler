@@ -21,7 +21,7 @@ public class MiniJajaServiceTest {
     void compileThenExecuteShowsResult() throws Exception {
         MiniJajaService s = new MiniJajaService();
 
-        s.compile("write(5 + 2);");
+        s.compile("ecrire(5 + 2);");
 
         assertEquals("7", s.execute());
     }
@@ -38,7 +38,7 @@ public class MiniJajaServiceTest {
     void invalidSyntaxGivesError() {
         assertThrows(
             MiniJajaException.class,
-            () -> new MiniJajaService().compile("write(5 +);")
+            () -> new MiniJajaService().compile("ecrire(5 +);")
         );
     }
 }

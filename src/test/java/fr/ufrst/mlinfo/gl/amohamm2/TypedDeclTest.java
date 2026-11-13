@@ -25,30 +25,30 @@ public class TypedDeclTest {
     }
 
     // =========================
-    // Typed variable declarations
+    // Typed variable declarations (French keywords)
     // =========================
 
     @Test
-    void testIntDeclarationWithInit() throws Exception {
-        String program = "int x = 5; write(x);";
+    void testEntierDeclarationWithInit() throws Exception {
+        String program = "entier x = 5; ecrire(x);";
         assertEquals("5", evaluateProgram(program).trim());
     }
 
     @Test
-    void testBooleanDeclarationWithInit() throws Exception {
-        String program = "boolean flag = true; write(flag);";
+    void testBooleenDeclarationWithInit() throws Exception {
+        String program = "booleen flag = vrai; ecrire(flag);";
         assertEquals("true", evaluateProgram(program).trim());
     }
 
     @Test
-    void testIntDeclarationUninitialized() throws Exception {
-        String program = "int x; x = 10; write(x);";
+    void testEntierDeclarationUninitialized() throws Exception {
+        String program = "entier x; x = 10; ecrire(x);";
         assertEquals("10", evaluateProgram(program).trim());
     }
 
     @Test
-    void testBooleanDeclarationUninitialized() throws Exception {
-        String program = "boolean flag; flag = false; write(flag);";
+    void testBooleenDeclarationUninitialized() throws Exception {
+        String program = "booleen flag; flag = faux; ecrire(flag);";
         assertEquals("false", evaluateProgram(program).trim());
     }
 
@@ -57,16 +57,16 @@ public class TypedDeclTest {
     // =========================
 
     @Test
-    void testIntInitWithBooleanError() {
-        String program = "int x = true;";
+    void testEntierInitWithBooleanError() {
+        String program = "entier x = vrai;";
         RuntimeException exception = assertThrows(RuntimeException.class, () -> evaluateProgram(program));
         assertTrue(exception.getMessage().contains("Type error"));
         assertTrue(exception.getMessage().contains("int"));
     }
 
     @Test
-    void testBooleanInitWithIntError() {
-        String program = "boolean flag = 5;";
+    void testBooleenInitWithIntError() {
+        String program = "booleen flag = 5;";
         RuntimeException exception = assertThrows(RuntimeException.class, () -> evaluateProgram(program));
         assertTrue(exception.getMessage().contains("Type error"));
         assertTrue(exception.getMessage().contains("boolean"));
@@ -77,15 +77,15 @@ public class TypedDeclTest {
     // =========================
 
     @Test
-    void testAssignBooleanToIntError() throws Exception {
-        String program = "int x; x = true;";
+    void testAssignBooleanToEntierError() throws Exception {
+        String program = "entier x; x = vrai;";
         RuntimeException exception = assertThrows(RuntimeException.class, () -> evaluateProgram(program));
         assertTrue(exception.getMessage().contains("Type error"));
     }
 
     @Test
-    void testAssignIntToBooleanError() throws Exception {
-        String program = "boolean flag; flag = 5;";
+    void testAssignIntToBooleenError() throws Exception {
+        String program = "booleen flag; flag = 5;";
         RuntimeException exception = assertThrows(RuntimeException.class, () -> evaluateProgram(program));
         assertTrue(exception.getMessage().contains("Type error"));
     }
@@ -95,26 +95,26 @@ public class TypedDeclTest {
     // =========================
 
     @Test
-    void testConstIntWithInit() throws Exception {
-        String program = "const int MAX = 100; write(MAX);";
+    void testConstEntierWithInit() throws Exception {
+        String program = "const entier MAX = 100; ecrire(MAX);";
         assertEquals("100", evaluateProgram(program).trim());
     }
 
     @Test
-    void testConstBooleanWithInit() throws Exception {
-        String program = "const boolean ON = false; write(ON);";
+    void testConstBooleenWithInit() throws Exception {
+        String program = "const booleen ON = faux; ecrire(ON);";
         assertEquals("false", evaluateProgram(program).trim());
     }
 
     @Test
-    void testConstIntUninitialized() throws Exception {
-        String program = "const int MAX; MAX = 50; write(MAX);";
+    void testConstEntierUninitialized() throws Exception {
+        String program = "const entier MAX; MAX = 50; ecrire(MAX);";
         assertEquals("50", evaluateProgram(program).trim());
     }
 
     @Test
-    void testConstBooleanUninitialized() throws Exception {
-        String program = "const boolean FLAG; FLAG = true; write(FLAG);";
+    void testConstBooleenUninitialized() throws Exception {
+        String program = "const booleen FLAG; FLAG = vrai; ecrire(FLAG);";
         assertEquals("true", evaluateProgram(program).trim());
     }
 
@@ -123,15 +123,15 @@ public class TypedDeclTest {
     // =========================
 
     @Test
-    void testConstIntInitWithBooleanError() {
-        String program = "const int MAX = true;";
+    void testConstEntierInitWithBooleanError() {
+        String program = "const entier MAX = vrai;";
         RuntimeException exception = assertThrows(RuntimeException.class, () -> evaluateProgram(program));
         assertTrue(exception.getMessage().contains("Type error"));
     }
 
     @Test
-    void testConstBooleanInitWithIntError() {
-        String program = "const boolean ON = 5;";
+    void testConstBooleenInitWithIntError() {
+        String program = "const booleen ON = 5;";
         RuntimeException exception = assertThrows(RuntimeException.class, () -> evaluateProgram(program));
         assertTrue(exception.getMessage().contains("Type error"));
     }

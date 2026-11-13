@@ -25,31 +25,31 @@ public class ArrayTest {
     }
 
     // =========================
-    // Array declarations
+    // Array declarations (French keywords)
     // =========================
 
     @Test
-    void testIntArrayDeclaration() throws Exception {
-        String program = "int arr[10]; arr[0] = 5; write(arr[0]);";
+    void testEntierArrayDeclaration() throws Exception {
+        String program = "entier tab[10]; tab[0] = 5; ecrire(tab[0]);";
         assertEquals("5", evaluateProgram(program).trim());
     }
 
     @Test
-    void testBooleanArrayDeclaration() throws Exception {
-        String program = "boolean flags[5]; flags[0] = true; write(flags[0]);";
+    void testBooleenArrayDeclaration() throws Exception {
+        String program = "booleen flags[5]; flags[0] = vrai; ecrire(flags[0]);";
         assertEquals("true", evaluateProgram(program).trim());
     }
 
     @Test
-    void testIntArrayMultipleElements() throws Exception {
-        String program = "int arr[3]; arr[0] = 1; arr[1] = 2; arr[2] = 3; write(arr[0]); write(arr[1]); write(arr[2]);";
+    void testEntierArrayMultipleElements() throws Exception {
+        String program = "entier tab[3]; tab[0] = 1; tab[1] = 2; tab[2] = 3; ecrire(tab[0]); ecrire(tab[1]); ecrire(tab[2]);";
         String result = evaluateProgram(program);
         assertEquals("123", result.trim()); // All writes concatenated
     }
 
     @Test
     void testArrayWithVariableIndex() throws Exception {
-        String program = "int arr[5]; int i = 2; arr[i] = 42; write(arr[i]);";
+        String program = "entier tab[5]; entier i = 2; tab[i] = 42; ecrire(tab[i]);";
         assertEquals("42", evaluateProgram(program).trim());
     }
 
@@ -59,14 +59,14 @@ public class ArrayTest {
 
     @Test
     void testArrayTypeCheckOnAssignment() {
-        String program = "int arr[3]; arr[0] = true;";
+        String program = "entier tab[3]; tab[0] = vrai;";
         RuntimeException exception = assertThrows(RuntimeException.class, () -> evaluateProgram(program));
         assertTrue(exception.getMessage().contains("Type error"));
     }
 
     @Test
-    void testBooleanArrayTypeCheckOnAssignment() {
-        String program = "boolean flags[3]; flags[0] = 5;";
+    void testBooleenArrayTypeCheckOnAssignment() {
+        String program = "booleen flags[3]; flags[0] = 5;";
         RuntimeException exception = assertThrows(RuntimeException.class, () -> evaluateProgram(program));
         assertTrue(exception.getMessage().contains("Type error"));
     }
@@ -77,7 +77,7 @@ public class ArrayTest {
 
     @Test
     void testArrayOutOfBoundsError() {
-        String program = "int arr[3]; arr[3] = 5;";
+        String program = "entier tab[3]; tab[3] = 5;";
         RuntimeException exception = assertThrows(RuntimeException.class, () -> evaluateProgram(program));
         assertTrue(exception.getMessage().toLowerCase().contains("out of bounds") ||
                    exception.getMessage().toLowerCase().contains("index"));
@@ -85,25 +85,25 @@ public class ArrayTest {
 
     @Test
     void testArrayNegativeIndexError() {
-        String program = "int arr[3]; arr[-1] = 5;";
+        String program = "entier tab[3]; tab[-1] = 5;";
         RuntimeException exception = assertThrows(RuntimeException.class, () -> evaluateProgram(program));
         assertTrue(exception.getMessage().toLowerCase().contains("out of bounds") ||
                    exception.getMessage().toLowerCase().contains("index"));
     }
 
     // =========================
-    // Array length
+    // Array length (longueur)
     // =========================
 
     @Test
     void testArrayLength() throws Exception {
-        String program = "int arr[10]; write(length(arr));";
+        String program = "entier tab[10]; ecrire(longueur(tab));";
         assertEquals("10", evaluateProgram(program).trim());
     }
 
     @Test
     void testArrayLengthInLoop() throws Exception {
-        String program = "int arr[3]; int i = 0; while (i < length(arr)) { write(i); i = i + 1; };";
+        String program = "entier tab[3]; entier i = 0; tantque (i < longueur(tab)) { ecrire(i); i = i + 1; };";
         String result = evaluateProgram(program);
         assertTrue(result.contains("0"));
         assertTrue(result.contains("1"));
@@ -112,7 +112,7 @@ public class ArrayTest {
 
     @Test
     void testArrayLengthOnNonArrayError() {
-        String program = "int x = 5; write(length(x));";
+        String program = "entier x = 5; ecrire(longueur(x));";
         RuntimeException exception = assertThrows(RuntimeException.class, () -> evaluateProgram(program));
         assertTrue(exception.getMessage().toLowerCase().contains("not an array") ||
                    exception.getMessage().toLowerCase().contains("array"));
@@ -124,7 +124,7 @@ public class ArrayTest {
 
     @Test
     void testUninitializedArrayElementError() {
-        String program = "int arr[3]; write(arr[0]);";
+        String program = "entier tab[3]; ecrire(tab[0]);";
         RuntimeException exception = assertThrows(RuntimeException.class, () -> evaluateProgram(program));
         assertTrue(exception.getMessage().contains("not initialized"));
     }
@@ -135,7 +135,7 @@ public class ArrayTest {
 
     @Test
     void testArrayElementToVariable() throws Exception {
-        String program = "int arr[2]; arr[0] = 10; int x = arr[0]; write(x);";
+        String program = "entier tab[2]; tab[0] = 10; entier x = tab[0]; ecrire(x);";
         assertEquals("10", evaluateProgram(program).trim());
     }
 
@@ -145,7 +145,7 @@ public class ArrayTest {
 
     @Test
     void testArrayReadInExpression() throws Exception {
-        String program = "int arr[2]; arr[0] = 5; arr[1] = 3; write(arr[0] + arr[1]);";
+        String program = "entier tab[2]; tab[0] = 5; tab[1] = 3; ecrire(tab[0] + tab[1]);";
         assertEquals("8", evaluateProgram(program).trim());
     }
 }
