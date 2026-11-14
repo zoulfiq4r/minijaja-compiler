@@ -1,4 +1,4 @@
-package fr.ufrst.mlinfo.gl.amohamm2.parser;
+package fr.ufrst.mlinfo.gl.amohamm2.interpreter;
 
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Nature;
@@ -7,6 +7,7 @@ import fr.ufrst.mlinfo.gl.amohamm2.memory.Type;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.ConstantReassignmentException;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.UndeclaredVariableException;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.UninitializedVariableException;
+import fr.ufrst.mlinfo.gl.amohamm2.parser.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -65,12 +66,6 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         } catch (UndeclaredVariableException e) {
             throw new RuntimeException("Variable '" + name + "' is not declared");
         }
-    }
-
-    private String targetName(SimpleNode target) {
-        if (target instanceof ASTIdent) return identifier(target);
-        if (target instanceof ASTTab) return identifier(simple(target.jjtGetChild(0)));
-        throw new RuntimeException("Invalid assignment target");
     }
 
     private Object readTarget(SimpleNode target) {

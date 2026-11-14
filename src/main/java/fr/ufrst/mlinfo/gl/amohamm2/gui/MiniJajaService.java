@@ -2,13 +2,12 @@
 package fr.ufrst.mlinfo.gl.amohamm2.gui;
 
 import fr.ufrst.mlinfo.gl.amohamm2.parser.MiniJajaParser;
-import fr.ufrst.mlinfo.gl.amohamm2.parser.MiniJajaSemanticChecker;
-import fr.ufrst.mlinfo.gl.amohamm2.parser.MiniJajaSemanticException;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.ParseException;
-import fr.ufrst.mlinfo.gl.amohamm2.parser.SimpleNode;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.TokenMgrError;
+import fr.ufrst.mlinfo.gl.amohamm2.semantics.MiniJajaSemanticException;
 import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeInterpreter;
 import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeProgram;
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.MiniJajaCompiler;
 import fr.ufrst.mlinfo.gl.amohamm2.jajacode.MiniJajaExpressionCompiler;
 
 import java.io.IOException;
@@ -18,7 +17,7 @@ import java.nio.file.Path;
 
 public class MiniJajaService {
 
-    private SimpleNode compiled;
+    private JajaCodeProgram compiled;
 
     public String load(Path file) throws MiniJajaException {
         try {
@@ -41,11 +40,9 @@ public class MiniJajaService {
         }
 
         try {
-            SimpleNode parsed = new MiniJajaParser(
+            compiled = new MiniJajaCompiler().compile(new MiniJajaParser(
                 new StringReader(source)
-            ).parseProgram();
-            MiniJajaSemanticChecker.check(parsed);
-            compiled = parsed;
+            ).parseProgram());
 
         } catch (ParseException | TokenMgrError e) {
             throw new MiniJajaException(
@@ -64,7 +61,7 @@ public class MiniJajaService {
         }
 
         try {
-            return String.valueOf(compiled.evaluate());
+            return String.valueOf(new JajaCodeInterpreter().execute(compiled));
 
         } catch (RuntimeException e) {
             throw new MiniJajaException(
