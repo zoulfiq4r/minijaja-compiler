@@ -65,25 +65,25 @@ public final class MiniJajaInterpreter extends MiniJajaParserDefaultVisitor {
 
     private Object invoke(String name, List<Object> arguments) {
         Object declaration = memory.getMethod(name);
-        if (!(declaration instanceof ASTMethodDecl method)) {
+        if (!(declaration instanceof ASTMethode method)) {
             throw new RuntimeException("Invalid method declaration for '" + name + "'");
         }
 
-        MiniJajaParser.MethodInfo info =
-                (MiniJajaParser.MethodInfo) method.jjtGetValue();
-        if (arguments.size() != info.parameters().size()) {
+        MiniJajaParser.InfoMethode info =
+                (MiniJajaParser.InfoMethode) method.jjtGetValue();
+        if (arguments.size() != info.entetes().size()) {
             throw new RuntimeException("Method '" + name + "' expects "
-                    + info.parameters().size() + " argument(s), received " + arguments.size());
+                    + info.entetes().size() + " argument(s), received " + arguments.size());
         }
 
-        Type returnType = typeOf(info.returnType());
+        Type returnType = typeOf(info.typeRetour());
         memory.pushScope();
         Object result = null;
         boolean returned = false;
         try {
             for (int i = 0; i < arguments.size(); i++) {
-                MiniJajaParser.Parameter parameter = info.parameters().get(i);
-                memory.declVar(parameter.name(), arguments.get(i), typeOf(parameter.type()));
+                MiniJajaParser.Parametre parameter = info.entetes().get(i);
+                memory.declVar(parameter.identifiant(), arguments.get(i), typeOf(parameter.type()));
             }
 
             child(method, 0);
@@ -131,13 +131,13 @@ public final class MiniJajaInterpreter extends MiniJajaParserDefaultVisitor {
     @Override public Object visit(ASTparseProgram node, Object data) { return child(node, 0); }
 
     @Override
-    public Object visit(ASTClassDecl node, Object data) {
+    public Object visit(ASTClasse node, Object data) {
         child(node, 0);
         return child(node, 1);
     }
 
     @Override
-    public Object visit(ASTDeclarations node, Object data) {
+    public Object visit(ASTDecls node, Object data) {
         for (int i = 0; i < node.jjtGetNumChildren(); i++) {
             child(node, i);
         }
@@ -145,40 +145,41 @@ public final class MiniJajaInterpreter extends MiniJajaParserDefaultVisitor {
     }
 
     @Override
-    public Object visit(ASTTypedVarDecl node, Object data) {
-        MiniJajaParser.DeclarationInfo declaration =
-                (MiniJajaParser.DeclarationInfo) node.jjtGetValue();
+    public Object visit(ASTVar node, Object data) {
+        MiniJajaParser.InfoDeclaration declaration =
+                (MiniJajaParser.InfoDeclaration) node.jjtGetValue();
         Object value = node.jjtGetNumChildren() == 0 ? null : child(node, 0);
-        memory.declVar(declaration.name(), value, typeOf(declaration.type()));
+        memory.declVar(declaration.identifiant(), value, typeOf(declaration.type()));
         return "";
     }
 
     @Override
-    public Object visit(ASTConstantDecl node, Object data) {
-        MiniJajaParser.DeclarationInfo declaration =
-                (MiniJajaParser.DeclarationInfo) node.jjtGetValue();
+    public Object visit(ASTCst node, Object data) {
+        MiniJajaParser.InfoDeclaration declaration =
+                (MiniJajaParser.InfoDeclaration) node.jjtGetValue();
         Object value = node.jjtGetNumChildren() == 0 ? null : child(node, 0);
-        memory.declCst(declaration.name(), value, typeOf(declaration.type()));
+        memory.declCst(declaration.identifiant(), value, typeOf(declaration.type()));
         return "";
     }
 
     @Override
-    public Object visit(ASTArrayDecl node, Object data) {
-        MiniJajaParser.ArrayInfo declaration = (MiniJajaParser.ArrayInfo) node.jjtGetValue();
+    public Object visit(ASTTableau node, Object data) {
+        MiniJajaParser.InfoTableau declaration =
+                (MiniJajaParser.InfoTableau) node.jjtGetValue();
         int length = integer(child(node, 0), "array length");
-        memory.declTab(declaration.name(), length, typeOf(declaration.type()));
+        memory.declTab(declaration.identifiant(), length, typeOf(declaration.type()));
         return "";
     }
 
     @Override
-    public Object visit(ASTMethodDecl node, Object data) {
-        MiniJajaParser.MethodInfo info = (MiniJajaParser.MethodInfo) node.jjtGetValue();
-        memory.declMeth(info.name(), node, typeOf(info.returnType()));
+    public Object visit(ASTMethode node, Object data) {
+        MiniJajaParser.InfoMethode info = (MiniJajaParser.InfoMethode) node.jjtGetValue();
+        memory.declMeth(info.identifiant(), node, typeOf(info.typeRetour()));
         return "";
     }
 
     @Override
-    public Object visit(ASTMainDecl node, Object data) {
+    public Object visit(ASTMain node, Object data) {
         int outputStart = emittedOutput.length();
         memory.pushScope();
         try {
@@ -191,7 +192,7 @@ public final class MiniJajaInterpreter extends MiniJajaParserDefaultVisitor {
     }
 
     @Override
-    public Object visit(ASTLocalDecls node, Object data) {
+    public Object visit(ASTVars node, Object data) {
         for (int i = 0; i < node.jjtGetNumChildren(); i++) {
             child(node, i);
         }
@@ -244,7 +245,7 @@ public final class MiniJajaInterpreter extends MiniJajaParserDefaultVisitor {
     }
 
     @Override
-    public Object visit(ASTReturnInstr node, Object data) {
+    public Object visit(ASTRetour node, Object data) {
         throw new ReturnException(child(node, 0));
     }
 
@@ -255,7 +256,7 @@ public final class MiniJajaInterpreter extends MiniJajaParserDefaultVisitor {
     }
 
     @Override
-    public Object visit(ASTPlusAssign node, Object data) {
+    public Object visit(ASTSomme node, Object data) {
         String name = (String) node.jjtGetValue();
         assign(name, memory.getIntValue(name) + integer(child(node, 0), "+="));
         return "";
@@ -269,7 +270,7 @@ public final class MiniJajaInterpreter extends MiniJajaParserDefaultVisitor {
     }
 
     @Override
-    public Object visit(ASTArrayAffect node, Object data) {
+    public Object visit(ASTAffectationTableau node, Object data) {
         String name = (String) node.jjtGetValue();
         int index = integer(child(node, 0), "array index");
         memory.setArrayElement(name, index, child(node, 1));
@@ -277,7 +278,7 @@ public final class MiniJajaInterpreter extends MiniJajaParserDefaultVisitor {
     }
 
     @Override
-    public Object visit(ASTArrayPlusAssign node, Object data) {
+    public Object visit(ASTSommeTableau node, Object data) {
         String name = (String) node.jjtGetValue();
         int index = integer(child(node, 0), "array index");
         int value = integer(child(node, 1), "+=");
@@ -286,7 +287,7 @@ public final class MiniJajaInterpreter extends MiniJajaParserDefaultVisitor {
     }
 
     @Override
-    public Object visit(ASTArrayIncrement node, Object data) {
+    public Object visit(ASTIncrementTableau node, Object data) {
         String name = (String) node.jjtGetValue();
         int index = integer(child(node, 0), "array index");
         memory.setArrayElement(name, index,
@@ -294,12 +295,12 @@ public final class MiniJajaInterpreter extends MiniJajaParserDefaultVisitor {
         return "";
     }
 
-    @Override public Object visit(ASTCallInstr node, Object data) {
+    @Override public Object visit(ASTAppelI node, Object data) {
         invoke(node);
         return "";
     }
 
-    @Override public Object visit(ASTArguments node, Object data) {
+    @Override public Object visit(ASTListexp node, Object data) {
         return evaluateArguments(node);
     }
 
@@ -384,7 +385,7 @@ public final class MiniJajaInterpreter extends MiniJajaParserDefaultVisitor {
     @Override public Object visit(ASTMoinsUnaire node, Object data) {
         return -integer(child(node, 0), "unary -");
     }
-    @Override public Object visit(ASTLength node, Object data) {
+    @Override public Object visit(ASTLongueur node, Object data) {
         return memory.arrayLength((String) node.jjtGetValue());
     }
     @Override public Object visit(ASTId node, Object data) {
@@ -400,8 +401,8 @@ public final class MiniJajaInterpreter extends MiniJajaParserDefaultVisitor {
             throw new RuntimeException("Variable '" + name + "' is not declared");
         }
     }
-    @Override public Object visit(ASTCallExpr node, Object data) { return invoke(node); }
-    @Override public Object visit(ASTArrayAccess node, Object data) {
+    @Override public Object visit(ASTAppelE node, Object data) { return invoke(node); }
+    @Override public Object visit(ASTTab node, Object data) {
         return memory.getArrayElement((String) node.jjtGetValue(),
                 integer(child(node, 0), "array index"));
     }

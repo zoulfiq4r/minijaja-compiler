@@ -13,11 +13,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class MiniJajaParser {
-    public record Parameter(String name, String type) {}
-    public record MethodInfo(String name, String returnType, List<Parameter> parameters) {}
-    public record DeclarationInfo(String name, String type, boolean constant) {}
-    public record ArrayInfo(String name, String type) {}
-    public static final class ParameterList extends ArrayList<Parameter> {}
+    public record Parametre(String identifiant, String type) {}
+    public record InfoMethode(String identifiant, String typeRetour, List<Parametre> entetes) {}
+    public record InfoDeclaration(String identifiant, String type, boolean constante) {}
+    public record InfoTableau(String identifiant, String type) {}
+    public static final class ListeParametres extends ArrayList<Parametre> {}
 }
 
 PARSER_END(MiniJajaParser)
@@ -34,8 +34,8 @@ SKIP : {
 
 
 TOKEN : {
-    < PLUS_ASSIGN : "+=" >
-  | < INCREMENT : "++" >
+    < PLUS_EGAL : "+=" >
+  | < INCREMENTE : "++" >
   | < EQUAL : "==" >
   | < GT : ">" >
   | < AND : "&&" >
@@ -46,17 +46,17 @@ TOKEN : {
   | < DIV : "/" >
   | < NOT : "!" >
 
-  | < CLASS : "class" >
-  | < MAIN : "main" >
+  | < CLASSE : "class" >
+  | < PRINCIPAL : "main" >
   | < IF : "if" >
   | < ELSE : "else" >
   | < WHILE : "while" >
-  | < RETURN : "return" >
-  | < LENGTH : "length" >
+  | < RETOUR : "return" >
+  | < LONGUEUR : "length" >
   | < FINAL : "final" >
-  | < INT_TYPE : "int" >
-  | < BOOLEAN_TYPE : "boolean" >
-  | < VOID_TYPE : "void" >
+  | < TYPE_ENTIER : "int" >
+  | < TYPE_BOOLEEN : "boolean" >
+  | < TYPE_VOID : "void" >
 
   | < WRITE : "write" >
   | < WRITELN : "writeln" >
@@ -86,156 +86,156 @@ SimpleNode parse() : {}
 
 SimpleNode parseProgram() : {}
 {
-    ( LOOKAHEAD(<CLASS>) ClassDecl() | Instrs() ) <EOF>
+    ( LOOKAHEAD(<CLASSE>) Classe() | Instrs() ) <EOF>
     {
         return jjtThis;
     }
 }
 
 
-void ClassDecl() #ClassDecl : {
-    Token name;
+void Classe() #Classe : {
+    Token identifiant;
 }
 {
-    <CLASS> name=<IDENT> "{"
-        Declarations()
-        MainDecl()
+    <CLASSE> identifiant=<IDENT> "{"
+        Decls()
+        Main()
     "}"
     {
-        jjtThis.jjtSetValue(name.image);
+        jjtThis.jjtSetValue(identifiant.image);
     }
 }
 
 
-void Declarations() #Declarations : {}
+void Decls() #Decls : {}
 {
     (
-        LOOKAHEAD((<INT_TYPE> | <BOOLEAN_TYPE> | <VOID_TYPE>) <IDENT> "(")
-        MethodDecl() ";"
-      | FieldDecl()
+        LOOKAHEAD((<TYPE_ENTIER> | <TYPE_BOOLEEN> | <TYPE_VOID>) <IDENT> "(")
+        Methode() ";"
+      | Decl()
     )*
 }
 
 
-void FieldDecl() #void : {}
+void Decl() #void : {}
 {
-      LOOKAHEAD(ValueType() <IDENT> "[") ArrayDecl() ";"
-    | TypedVarDecl() ";"
-    | ConstantDecl() ";"
+      LOOKAHEAD(TypeValeur() <IDENT> "[") Tableau() ";"
+    | VarTypee() ";"
+    | Cst() ";"
 }
 
 
-void TypedVarDecl() #TypedVarDecl : {
-    Token name;
+void VarTypee() #Var : {
+    Token identifiant;
     String type;
 }
 {
-    type=ValueType() name=<IDENT> [ "=" Exp() ]
+    type=TypeValeur() identifiant=<IDENT> [ "=" Exp() ]
     {
-        jjtThis.jjtSetValue(new DeclarationInfo(name.image, type, false));
+        jjtThis.jjtSetValue(new InfoDeclaration(identifiant.image, type, false));
     }
 }
 
 
-void ConstantDecl() #ConstantDecl : {
-    Token name;
+void Cst() #Cst : {
+    Token identifiant;
     String type;
 }
 {
-    <FINAL> type=ValueType() name=<IDENT> [ "=" Exp() ]
+    <FINAL> type=TypeValeur() identifiant=<IDENT> [ "=" Exp() ]
     {
-        jjtThis.jjtSetValue(new DeclarationInfo(name.image, type, true));
+        jjtThis.jjtSetValue(new InfoDeclaration(identifiant.image, type, true));
     }
 }
 
 
-void ArrayDecl() #ArrayDecl : {
-    Token name;
+void Tableau() #Tableau : {
+    Token identifiant;
     String type;
 }
 {
-    type=ValueType() name=<IDENT> "[" Exp() "]"
+    type=TypeValeur() identifiant=<IDENT> "[" Exp() "]"
     {
-        jjtThis.jjtSetValue(new ArrayInfo(name.image, type));
+        jjtThis.jjtSetValue(new InfoTableau(identifiant.image, type));
     }
 }
 
 
-String ValueType() #void : {
+String TypeValeur() #void : {
     Token type;
 }
 {
-      type=<INT_TYPE> { return type.image; }
-    | type=<BOOLEAN_TYPE> { return type.image; }
+      type=<TYPE_ENTIER> { return type.image; }
+    | type=<TYPE_BOOLEEN> { return type.image; }
 }
 
 
-String ReturnType() #void : {
+String TypeRetour() #void : {
     Token type;
 }
 {
-      type=<INT_TYPE> { return type.image; }
-    | type=<BOOLEAN_TYPE> { return type.image; }
-    | type=<VOID_TYPE> { return type.image; }
+      type=<TYPE_ENTIER> { return type.image; }
+    | type=<TYPE_BOOLEEN> { return type.image; }
+    | type=<TYPE_VOID> { return type.image; }
 }
 
 
-void MethodDecl() #MethodDecl : {
-    Token name;
-    String returnType;
-    ParameterList parameters;
+void Methode() #Methode : {
+    Token identifiant;
+    String typeRetour;
+    ListeParametres entetes;
 }
 {
-    returnType=ReturnType() name=<IDENT> "(" parameters=Parameters() ")"
+    typeRetour=TypeRetour() identifiant=<IDENT> "(" entetes=Entetes() ")"
     "{"
-        LocalDecls()
+        Vars()
         Instrs()
     "}"
     {
-        jjtThis.jjtSetValue(new MethodInfo(name.image, returnType, parameters));
+        jjtThis.jjtSetValue(new InfoMethode(identifiant.image, typeRetour, entetes));
     }
 }
 
 
-ParameterList Parameters() #void : {
-    ParameterList parameters = new ParameterList();
-    Parameter parameter;
+ListeParametres Entetes() #void : {
+    ListeParametres entetes = new ListeParametres();
+    Parametre entete;
 }
 {
     [
-        parameter=ParameterDecl() { parameters.add(parameter); }
-        ( "," parameter=ParameterDecl() { parameters.add(parameter); } )*
+        entete=Entete() { entetes.add(entete); }
+        ( "," entete=Entete() { entetes.add(entete); } )*
     ]
     {
-        return parameters;
+        return entetes;
     }
 }
 
 
-Parameter ParameterDecl() #void : {
+Parametre Entete() #void : {
     String type;
-    Token name;
+    Token identifiant;
 }
 {
-    type=ValueType() name=<IDENT>
+    type=TypeValeur() identifiant=<IDENT>
     {
-        return new Parameter(name.image, type);
+        return new Parametre(identifiant.image, type);
     }
 }
 
 
-void MainDecl() #MainDecl : {}
+void Main() #Main : {}
 {
-    <MAIN> "{"
-        LocalDecls()
+    <PRINCIPAL> "{"
+        Vars()
         Instrs()
     "}"
 }
 
 
-void LocalDecls() #LocalDecls : {}
+void Vars() #Vars : {}
 {
-    ( FieldDecl() )*
+    ( Decl() )*
 }
 
 
@@ -251,14 +251,14 @@ void Instr() #void : {}
     | Tantque()
     | Ecrire()
     | Ecrireln()
-    | ReturnInstr()
-    | LOOKAHEAD(<IDENT> "[" Exp() "]" "=") ArrayAffect()
-    | LOOKAHEAD(<IDENT> "[" Exp() "]" <PLUS_ASSIGN>) ArrayPlusAssign()
-    | LOOKAHEAD(<IDENT> "[" Exp() "]" <INCREMENT>) ArrayIncrement()
-    | LOOKAHEAD(<IDENT> <PLUS_ASSIGN>) PlusAssign()
-    | LOOKAHEAD(<IDENT> <INCREMENT>) Increment()
+    | Retour()
+    | LOOKAHEAD(<IDENT> "[" Exp() "]" "=") AffectationTableau()
+    | LOOKAHEAD(<IDENT> "[" Exp() "]" <PLUS_EGAL>) SommeTableau()
+    | LOOKAHEAD(<IDENT> "[" Exp() "]" <INCREMENTE>) IncrementTableau()
+    | LOOKAHEAD(<IDENT> <PLUS_EGAL>) Somme()
+    | LOOKAHEAD(<IDENT> <INCREMENTE>) Increment()
     | LOOKAHEAD(<IDENT> "=") Affect()
-    | LOOKAHEAD(<IDENT> "(") CallInstr()
+    | LOOKAHEAD(<IDENT> "(") AppelI()
     | VarDecl()
     | ConstDecl()
 }
@@ -297,9 +297,9 @@ void Ecrireln() #Ecrireln : {}
 }
 
 
-void ReturnInstr() #ReturnInstr : {}
+void Retour() #Retour : {}
 {
-    <RETURN> Exp()
+    <RETOUR> Exp()
 }
 
 
@@ -314,73 +314,73 @@ void Affect() #Affect : {
 }
 
 
-void PlusAssign() #PlusAssign : {
-    Token name;
+void Somme() #Somme : {
+    Token identifiant;
 }
 {
-    name=<IDENT> <PLUS_ASSIGN> Exp()
+    identifiant=<IDENT> <PLUS_EGAL> Exp()
     {
-        jjtThis.jjtSetValue(name.image);
+        jjtThis.jjtSetValue(identifiant.image);
     }
 }
 
 
 void Increment() #Increment : {
-    Token name;
+    Token identifiant;
 }
 {
-    name=<IDENT> <INCREMENT>
+    identifiant=<IDENT> <INCREMENTE>
     {
-        jjtThis.jjtSetValue(name.image);
+        jjtThis.jjtSetValue(identifiant.image);
     }
 }
 
 
-void ArrayAffect() #ArrayAffect : {
-    Token name;
+void AffectationTableau() #AffectationTableau : {
+    Token identifiant;
 }
 {
-    name=<IDENT> "[" Exp() "]" "=" Exp()
+    identifiant=<IDENT> "[" Exp() "]" "=" Exp()
     {
-        jjtThis.jjtSetValue(name.image);
+        jjtThis.jjtSetValue(identifiant.image);
     }
 }
 
 
-void ArrayPlusAssign() #ArrayPlusAssign : {
-    Token name;
+void SommeTableau() #SommeTableau : {
+    Token identifiant;
 }
 {
-    name=<IDENT> "[" Exp() "]" <PLUS_ASSIGN> Exp()
+    identifiant=<IDENT> "[" Exp() "]" <PLUS_EGAL> Exp()
     {
-        jjtThis.jjtSetValue(name.image);
+        jjtThis.jjtSetValue(identifiant.image);
     }
 }
 
 
-void ArrayIncrement() #ArrayIncrement : {
-    Token name;
+void IncrementTableau() #IncrementTableau : {
+    Token identifiant;
 }
 {
-    name=<IDENT> "[" Exp() "]" <INCREMENT>
+    identifiant=<IDENT> "[" Exp() "]" <INCREMENTE>
     {
-        jjtThis.jjtSetValue(name.image);
+        jjtThis.jjtSetValue(identifiant.image);
     }
 }
 
 
-void CallInstr() #CallInstr : {
-    Token name;
+void AppelI() #AppelI : {
+    Token identifiant;
 }
 {
-    name=<IDENT> "(" Arguments() ")"
+    identifiant=<IDENT> "(" Listexp() ")"
     {
-        jjtThis.jjtSetValue(name.image);
+        jjtThis.jjtSetValue(identifiant.image);
     }
 }
 
 
-void Arguments() #Arguments : {}
+void Listexp() #Listexp : {}
 {
     [ Exp() ( "," Exp() )* ]
 }
@@ -477,15 +477,15 @@ void Fact() #void : {
 
     | <MINUS> Fact() #MoinsUnaire(1)
 
-    | <LENGTH> "(" token=<IDENT> ")"
+    |     <LONGUEUR> "(" token=<IDENT> ")"
       {
           jjtThis.jjtSetValue(token.image);
       }
-      #Length
+      #Longueur
 
-    | LOOKAHEAD(<IDENT> "(") CallExpr()
+    | LOOKAHEAD(<IDENT> "(") AppelE()
 
-    | LOOKAHEAD(<IDENT> "[") ArrayAccess()
+    | LOOKAHEAD(<IDENT> "[") Tab()
 
     | token=<IDENT>
       {
@@ -498,23 +498,23 @@ void Fact() #void : {
 }
 
 
-void CallExpr() #CallExpr : {
-    Token name;
+void AppelE() #AppelE : {
+    Token identifiant;
 }
 {
-    name=<IDENT> "(" Arguments() ")"
+    identifiant=<IDENT> "(" Listexp() ")"
     {
-        jjtThis.jjtSetValue(name.image);
+        jjtThis.jjtSetValue(identifiant.image);
     }
 }
 
 
-void ArrayAccess() #ArrayAccess : {
-    Token name;
+void Tab() #Tab : {
+    Token identifiant;
 }
 {
-    name=<IDENT> "[" Exp() "]"
+    identifiant=<IDENT> "[" Exp() "]"
     {
-        jjtThis.jjtSetValue(name.image);
+        jjtThis.jjtSetValue(identifiant.image);
     }
 }
