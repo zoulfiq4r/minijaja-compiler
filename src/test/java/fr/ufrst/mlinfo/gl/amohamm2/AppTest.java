@@ -44,8 +44,9 @@ public class AppTest {
     
 
     private SimpleNode parseProgram(String program) throws Exception {
+        String classProgram = "class Test { main { " + program + " } }";
         ByteArrayInputStream in = new ByteArrayInputStream(
-            program.getBytes(StandardCharsets.UTF_8)
+            classProgram.getBytes(StandardCharsets.UTF_8)
         );
 
         MiniJajaParser parser = new MiniJajaParser(in);
@@ -396,7 +397,7 @@ public class AppTest {
     @Test
     void testWriteNumber() throws Exception {
         String program =
-            "write(1);";
+            "write(\"1\");";
 
         SimpleNode root = parseProgram(program);
 
@@ -406,7 +407,7 @@ public class AppTest {
     @Test
     void testWritelnNumber() throws Exception {
         String program =
-            "writeln(1);";
+            "writeln(\"1\");";
 
         SimpleNode root = parseProgram(program);
 
@@ -442,7 +443,7 @@ public class AppTest {
     void testWriteInsideIf() throws Exception {
         String program =
             "if (3 > 1) {" +
-                "write(1);" +
+                "write(\"1\");" +
             "};";
 
         SimpleNode root = parseProgram(program);
@@ -468,7 +469,7 @@ public class AppTest {
     void testWriteInsideWhile() throws Exception {
         String program =
             "while (3 > 1) {" +
-                "write(1);" +
+                "write(\"1\");" +
             "};";
 
         SimpleNode root = parseProgram(program);
@@ -480,7 +481,7 @@ public class AppTest {
     void testIfWriteAndWritelnExecution() throws Exception {
         String program =
             "if (3 > 1) {" +
-                "write(1);" +
+                "write(\"1\");" +
                 "writeln(\"Hello MiniJaja\");" +
             "};";
 
