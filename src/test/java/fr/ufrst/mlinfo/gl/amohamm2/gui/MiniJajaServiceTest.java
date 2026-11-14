@@ -21,7 +21,7 @@ public class MiniJajaServiceTest {
     void compileThenExecuteShowsResult() throws Exception {
         MiniJajaService s = new MiniJajaService();
 
-        s.compile("write(5 + 2);");
+        s.compile("class Test { main { int result = 5 + 2; write(result); } }");
 
         assertEquals("7", s.execute());
     }
@@ -38,7 +38,77 @@ public class MiniJajaServiceTest {
     void invalidSyntaxGivesError() {
         assertThrows(
             MiniJajaException.class,
-            () -> new MiniJajaService().compile("write(5 +);")
+            () -> new MiniJajaService().compile("class Test { main { write(5 +); } }")
         );
+    }
+
+    @Test
+    void compileRejectsUndeclaredVariables() {
+        MiniJajaException error = assertThrows(
+            MiniJajaException.class,
+            () -> new MiniJajaService().compile("class Test { main { write(missing); } }")
+        );
+
+        assertTrue(error.getMessage().startsWith("Semantic error:"));
+        assertTrue(error.getMessage().contains("missing"));
+    }
+
+    @Test
+    void compileRejectsTypeMismatches() {
+        MiniJajaException error = assertThrows(
+            MiniJajaException.class,
+            () -> new MiniJajaService().compile("class Test { main { int value = true; } }")
+        );
+
+        assertTrue(error.getMessage().startsWith("Semantic error:"));
+    }
+
+    @Test
+    void compileRejectsInvalidMethodCallsAndMissingReturns() {
+        MiniJajaException badArgument = assertThrows(
+            MiniJajaException.class,
+            () -> new MiniJajaService().compile(
+                "class Test { int identity(int value) { return value; }; main { identity(true); } }")
+        );
+        MiniJajaException missingReturn = assertThrows(
+            MiniJajaException.class,
+            () -> new MiniJajaService().compile(
+                "class Test { int value() { int local = 1; }; main { } }")
+        );
+
+        assertTrue(badArgument.getMessage().contains("Semantic error:"));
+        assertTrue(missingReturn.getMessage().contains("must return a value"));
+    }
+
+    @Test
+    void compileRejectsWritingAWholeArrayButAllowsAnElement() throws Exception {
+        MiniJajaException error = assertThrows(
+            MiniJajaException.class,
+            () -> new MiniJajaService().compile("class Test { int values[2]; main { write(values); } }")
+        );
+        assertTrue(error.getMessage().contains("must be indexed"));
+
+        MiniJajaService service = new MiniJajaService();
+        service.compile("class Test { int values[1]; main { values[0] = 9; write(values[0]); } }");
+        assertEquals("9", service.execute());
+    }
+
+    @Test
+    void runsArithmeticExpressionThroughJajaCodeAndShowsInstructions() throws Exception {
+        String result = new MiniJajaService().runJajaCodeExpression("2 + 3 * 4");
+
+        assertTrue(result.contains("4 mul;"));
+        assertTrue(result.contains("5 add;"));
+        assertTrue(result.endsWith("Result: 14"));
+    }
+
+    @Test
+    void reportsJajaCodeExpressionErrors() {
+        MiniJajaException error = assertThrows(
+                MiniJajaException.class,
+                () -> new MiniJajaService().runJajaCodeExpression("1 / 0")
+        );
+
+        assertTrue(error.getMessage().contains("Division by zero"));
     }
 }

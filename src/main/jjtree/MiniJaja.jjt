@@ -1,4 +1,3 @@
-
 options {
   MULTI = true;
   STATIC = false;
@@ -10,23 +9,35 @@ PARSER_BEGIN(MiniJajaParser)
 
 package fr.ufrst.mlinfo.gl.amohamm2.parser;
 
+import fr.ufrst.mlinfo.gl.amohamm2.memory.Type;
+
 public class MiniJajaParser {}
 
 PARSER_END(MiniJajaParser)
 
-
 SKIP : {
-    " "
-  | "\t"
-  | "\n"
-  | "\r"
+    " " | "\t" | "\n" | "\r" | "\f"
 }
 
-
-// Tokens
-
 TOKEN : {
-    < EQUAL : "==" >
+    < CLASS : "class" >
+  | < MAIN : "main" >
+  | < VOID : "void" >
+  | < INT : "int" >
+  | < BOOLEAN : "boolean" >
+  | < FINAL : "final" >
+  | < RETURN : "return" >
+  | < WRITE : "write" >
+  | < WRITELN : "writeln" >
+  | < IF : "if" >
+  | < ELSE : "else" >
+  | < WHILE : "while" >
+  | < LENGTH : "length" >
+  | < TRUE : "true" >
+  | < FALSE : "false" >
+  | < PLUS_ASSIGN : "+=" >
+  | < INCREMENT : "++" >
+  | < EQUAL : "==" >
   | < GT : ">" >
   | < AND : "&&" >
   | < OR : "||" >
@@ -35,34 +46,14 @@ TOKEN : {
   | < MULT : "*" >
   | < DIV : "/" >
   | < NOT : "!" >
-
-  | < IF : "if" >
-  | < ELSE : "else" >
-  | < WHILE : "while" >
-
-  | < WRITE : "write" >
-  | < WRITELN : "writeln" >
-
-  | < VAR : "var" >
-  | < CONST : "const" >
-
-  | < T_INT : "int" >
-  | < T_BOOLEAN : "boolean" >
-
-  | < TRUE : "true" >
-  | < FALSE : "false" >
-
-  | < NOMBRE : (["0"-"9"])+ >
-
-  | < IDENT : ["a"-"z","A"-"Z","_"] (["a"-"z","A"-"Z","_","0"-"9"])* >
-
+  | < ASSIGN : "=" >
+  | < NUMBER : (["0"-"9"])+ >
+  | < IDENTIFIER : ["a"-"z", "A"-"Z", "_"] (["a"-"z", "A"-"Z", "_", "0"-"9"])* >
   | < STRING : "\"" (~["\"", "\n", "\r"])* "\"" >
 }
 
-
-// Entry point for expressions
-
-SimpleNode parse() : {}
+// Standalone expression entry point retained for the existing interpreter API.
+SimpleNode parse() #parse : {}
 {
     Exp() <EOF>
     {
@@ -70,238 +61,233 @@ SimpleNode parse() : {}
     }
 }
 
-
-// Entry point for instructions
-
-SimpleNode parseProgram() : {}
+// A MiniJaja program must have the complete class structure.
+SimpleNode parseProgram() #parseProgram : {}
 {
-    Instrs() <EOF>
+    Classe() <EOF>
     {
         return jjtThis;
     }
 }
 
-
-// Instructions
-
-void Instrs() #Instrs : {}
+SimpleNode parseClasse() #parseClasse : {}
 {
-    ( Instr() ";" )*
+    Classe() <EOF>
+    {
+        return jjtThis;
+    }
 }
 
+// MiniJaja class and declarations.
+void Classe() #Classe : {} {
+    <CLASS> Ident() "{" Decls() Main() "}"
+}
 
-void Instr() #void : {}
-{
-      Si()
-    | Tantque()
+void Decls() #void : {} {
+      Decl() ";" Decls() #Decls(2)
+    | Vnil()
+}
+
+void Vnil() #Vnil : {} { {} }
+
+void Decl() #void : {} {
+      LOOKAHEAD(TypeMeth() Ident() "(") Methode()
+    | Var()
+}
+
+void Vars() #void : {} {
+      Var() ";" Vars() #Vars(2)
+    | Vnil()
+}
+
+void Var() #void : {} {
+      LOOKAHEAD(TypeMeth() Ident() "[") TypeMeth() Ident() "[" Exp() "]" #Tableau(3)
+    | TypeMeth() Ident() Vexp() #Var(3)
+    | <FINAL> Type() Ident() Vexp() #Cst(3)
+}
+
+void Vexp() #void : {} {
+      <ASSIGN> Exp()
+    | Omega()
+}
+
+void Omega() #Omega : {} { {} }
+
+void Methode() #Methode : {} {
+    TypeMeth() Ident() "(" Entetes() ")" "{" Vars() Instrs() "}"
+}
+
+void Main() #Main : {} {
+    <MAIN> "{" Vars() Instrs() "}"
+}
+
+void Entetes() #void : {} {
+      LOOKAHEAD(Entete() ",") Entete() "," Entetes() #Entetes(2)
+    | Entete() Enil() #Entetes(2)
+    | Enil()
+}
+
+void Enil() #Enil : {} { {} }
+
+void Entete() #Entete : {} {
+    Type() Ident()
+}
+
+void TypeMeth() #void : {} {
+      <VOID> #Rien
+    | Type()
+}
+
+void Type() #void : {} {
+      Entier()
+    | Booleen()
+}
+
+void Entier() #Entier : {} {
+    <INT> { jjtThis.jjtSetValue(Type.INT); }
+}
+
+void Booleen() #Booleen : {} {
+    <BOOLEAN> { jjtThis.jjtSetValue(Type.BOOLEAN); }
+}
+
+void Ident() #Ident : {
+    Token t;
+} {
+    t=<IDENTIFIER>
+    {
+        jjtThis.jjtSetValue(t.image);
+    }
+}
+
+// Statements. The PDF's instruction grammar requires a semicolon after each
+// instruction; block delimiters themselves are not instructions.
+void Instrs() #void : {} {
+      Instr() ";" Instrs() #Instrs(2)
+    | Inil()
+}
+
+void Instr() #void : {} {
+      LOOKAHEAD(Ident() "(") AppelI()
+    | LOOKAHEAD(Ident1() <INCREMENT>) Increment()
+    | LOOKAHEAD(Ident1() <PLUS_ASSIGN>) Somme()
+    | Affectation()
+    | Retour()
     | Ecrire()
     | Ecrireln()
-    | VarDecl()
-    | ConstDecl()
-    | TypedVarDeclInt()
-    | TypedVarDeclBoolean()
-    | Affect()
+    | Si()
+    | Tantque()
 }
 
+void Inil() #Inil : {} { {} }
 
-// if / else
-
-void Si() #Si : {}
-{
-    <IF> "(" Exp() ")" "{"
-        Instrs()
-    "}"
-    [
-        <ELSE> "{"
-            Instrs()
-        "}"
-    ]
+void Affectation() #Affectation : {} {
+    Ident1() <ASSIGN> Exp()
 }
 
-
-// while
-
-void Tantque() #Tantque : {}
-{
-    <WHILE> "(" Exp() ")" "{"
-        Instrs()
-    "}"
+void Somme() #Somme : {} {
+    Ident1() <PLUS_ASSIGN> Exp()
 }
 
-
-// write
-
-void Ecrire() #Ecrire : {}
-{
-    <WRITE> "(" ( Exp() | Chaine() ) ")"
+void Increment() #Increment : {} {
+    Ident1() <INCREMENT>
 }
 
-
-// writeln
-
-void Ecrireln() #Ecrireln : {}
-{
-    <WRITELN> "(" ( Exp() | Chaine() ) ")"
+void AppelI() #AppelI : {} {
+    Ident() "(" Listexp() ")"
 }
 
-
-// Variable declaration: var x = 5; or var x;
-
-void VarDecl() #VarDecl : {
-    Token t;
-}
-{
-    <VAR> t=<IDENT> [ "=" Exp() ]
-    {
-        jjtThis.jjtSetValue(t.image);
-    }
+void Retour() #Retour : {} {
+    <RETURN> Exp()
 }
 
-
-// Constant declaration: const x = 5; or const x; or const int x = 5; or const int x; or const boolean flag = true; or const boolean flag;
-
-void ConstDecl() #ConstDecl : {
-    Token t;
-    String typeName;
-}
-{
-    <CONST> ( <T_INT> { typeName = "int"; } | <T_BOOLEAN> { typeName = "boolean"; } | { typeName = null; } ) t=<IDENT> [ "=" Exp() ]
-    {
-        String value = t.image + (typeName != null ? "|" + typeName : "");
-        jjtThis.jjtSetValue(value);
-    }
+void Ecrire() #Ecrire : {} {
+    <WRITE> "(" ( Ident1() | Chaine() ) ")"
 }
 
-
-// Assignment: x = 5;
-
-void Affect() #Affect : {
-    Token t;
-}
-{
-    t=<IDENT> "=" Exp()
-    {
-        jjtThis.jjtSetValue(t.image);
-    }
+void Ecrireln() #Ecrireln : {} {
+    <WRITELN> "(" ( Ident1() | Chaine() ) ")"
 }
 
-
-// Type: int | boolean (no node generation, just used in declarations)
-
-void Type() #void : {}
-{
-    <T_INT>
-  | <T_BOOLEAN>
+void Si() #Si : {} {
+    <IF> "(" Exp() ")" "{" Instrs() "}"
+    [ <ELSE> "{" Instrs() "}" ]
 }
 
-
-// Typed variable declaration: int x = 5; or int x;
-
-void TypedVarDeclInt() #TypedVarDeclInt : {
-    Token t;
-}
-{
-    <T_INT> t=<IDENT> [ "=" Exp() ]
-    {
-        jjtThis.jjtSetValue(t.image);
-    }
+void Tantque() #Tantque : {} {
+    <WHILE> "(" Exp() ")" "{" Instrs() "}"
 }
 
-
-// Typed variable declaration: boolean flag = true; or boolean flag;
-
-void TypedVarDeclBoolean() #TypedVarDeclBoolean : {
-    Token t;
-}
-{
-    <T_BOOLEAN> t=<IDENT> [ "=" Exp() ]
-    {
-        jjtThis.jjtSetValue(t.image);
-    }
+void Listexp() #void : {} {
+      LOOKAHEAD(Exp() ",") Exp() "," Listexp() #Listexp(2)
+    | Exp() Exnil() #Listexp(2)
+    | Exnil()
 }
 
+void Exnil() #Exnil : {} { {} }
 
-
-
-// String literal
-
-void Chaine() #Chaine : {
-    Token t;
-}
-{
-    t=<STRING>
-    {
-        String value = t.image.substring(1, t.image.length() - 1);
-        jjtThis.jjtSetValue(value);
-    }
-}
-
-
-// Expressions
-
-void Exp() #void : {}
-{
+// Expression precedence and AST node constructors follow the PDF mappings.
+// && and || intentionally share the exp level, as specified by the grammar.
+void Exp() #void : {} {
     Exp1()
     (
         <AND> Exp1() #Et(2)
-      | <OR> Exp1() #Ou(2)
+      | <OR>  Exp1() #Ou(2)
     )*
 }
 
-
-void Exp1() #void : {}
-{
+void Exp1() #void : {} {
     Exp2()
-    (
+    ( LOOKAHEAD(2)
         <EQUAL> Exp2() #Equal(2)
-      | <GT> Exp2() #GreaterThan(2)
+      | <GT>    Exp2() #GreaterThan(2)
     )*
 }
 
-
-void Exp2() #void : {}
-{
+void Exp2() #void : {} {
     Terme()
-    (
-        <PLUS> Terme() #Plus(2)
+    ( LOOKAHEAD(2)
+        <PLUS>  Terme() #Plus(2)
       | <MINUS> Terme() #Moins(2)
     )*
 }
 
-
-void Terme() #void : {}
-{
+void Terme() #void : {} {
     Fact()
-    (
+    ( LOOKAHEAD(2)
         <MULT> Fact() #Mult(2)
-      | <DIV> Fact() #Div(2)
+      | <DIV>  Fact() #Div(2)
     )*
 }
 
-
 void Fact() #void : {
     Token t;
-}
-{
-      t=<NOMBRE>
+} {
+      LOOKAHEAD(Ident() "(") Ident() "(" Listexp() ")" #AppelE(2)
+    | <LENGTH> "(" Ident() ")" #Longueur(1)
+    | Ident1()
+    | <TRUE>  #Vrai
+    | <FALSE> #Faux
+    | t=<NUMBER>
       {
           jjtThis.jjtSetValue(Integer.parseInt(t.image));
       }
       #Nbre
-
-    | <TRUE> #Vrai
-
-    | <FALSE> #Faux
-
-    | <NOT> Fact() #Non(1)
-
-    | <MINUS> Fact() #MoinsUnaire(1)
-
-    | t=<IDENT>
-      {
-          jjtThis.jjtSetValue(t.image);
-      }
-      #Id
-
+    | <NOT> Exp1() #Non(1)
+    | <MINUS> Exp1() #MoinsUnaire(1)
     | "(" Exp() ")"
+}
+
+void Ident1() #void : {} {
+      LOOKAHEAD(Ident() "[") Ident() "[" Exp() "]" #Tab(2)
+    | Ident()
+}
+
+void Chaine() #Chaine : {
+    Token t;
+} {
+    t=<STRING>
+    {
+        jjtThis.jjtSetValue(t.image.substring(1, t.image.length() - 1));
+    }
 }

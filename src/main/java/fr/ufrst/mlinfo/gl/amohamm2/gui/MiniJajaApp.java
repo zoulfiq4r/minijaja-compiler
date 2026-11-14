@@ -20,8 +20,9 @@ public class MiniJajaApp extends Application {
         Button load = new Button("Load");
         Button compile = new Button("Compile");
         Button execute = new Button("Execute");
+        Button runJajaCodeExpression = new Button("Run as JajaCode expression");
 
-        editor.setPromptText("MiniJaja program");
+        editor.setPromptText("Class-wrapped MiniJaja program, or an arithmetic/logical expression for the JajaCode button");
         output.setEditable(false);
         output.setPromptText("Output");
 
@@ -47,7 +48,13 @@ public class MiniJajaApp extends Application {
             } catch (MiniJajaException ex) { showError(ex); }
         });
 
-        HBox buttons = new HBox(8, load, compile, execute);
+        runJajaCodeExpression.setOnAction(e -> {
+            try {
+                output.setText(service.runJajaCodeExpression(editor.getText()));
+            } catch (MiniJajaException ex) { showError(ex); }
+        });
+
+        HBox buttons = new HBox(8, load, compile, execute, runJajaCodeExpression);
         VBox root = new VBox(8, buttons, editor, output);
         root.setPadding(new Insets(10));
         VBox.setVgrow(editor, Priority.ALWAYS);
