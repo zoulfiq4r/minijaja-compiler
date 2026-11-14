@@ -67,4 +67,31 @@ class MemoryMethodTest {
         assertEquals("z", memory.getStackSnapshot().get(1).getId());
         assertEquals("y", memory.getStackSnapshot().get(2).getId());
     }
+
+    @Test
+    void scopeCleanupUsesDeclarationOwnershipAfterAssignmentsReorderTheStack() {
+        Memory memory = new Memory();
+        memory.declVar("global", 10, Type.INT);
+        memory.pushScope();
+        memory.declVar("local", 20, Type.INT);
+
+        memory.affecterVal("global", 11);
+        memory.popScope();
+
+        assertEquals(11, memory.getIntValue("global"));
+        assertFalse(memory.contains("local"));
+        assertEquals(1, memory.size());
+    }
+
+    @Test
+    void innerScopeMayShadowOuterDeclarationAndRestoreItAfterPop() {
+        Memory memory = new Memory();
+        memory.declVar("value", 1, Type.INT);
+        memory.pushScope();
+        memory.declVar("value", 2, Type.INT);
+
+        assertEquals(2, memory.getIntValue("value"));
+        memory.popScope();
+        assertEquals(1, memory.getIntValue("value"));
+    }
 }

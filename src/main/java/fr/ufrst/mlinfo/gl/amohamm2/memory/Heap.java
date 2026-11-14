@@ -37,6 +37,11 @@ public class Heap {
         return blocks.size();
     }
 
+    public void clear() {
+        blocks.clear();
+        nextAddress = 1;
+    }
+
     /** Frees every block whose address is not in {@code live}; returns how many were freed. */
     public int sweep(Set<Integer> live) {
         int before = blocks.size();

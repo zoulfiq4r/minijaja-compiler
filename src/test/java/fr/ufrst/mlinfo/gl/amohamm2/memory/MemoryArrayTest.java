@@ -1,6 +1,7 @@
 package fr.ufrst.mlinfo.gl.amohamm2.memory;
 
 import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.AlreadyDeclaredException;
+import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.MemoryException;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.TypeMismatchException;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.UndeclaredVariableException;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.UninitializedVariableException;
@@ -69,5 +70,28 @@ class MemoryArrayTest {
 
         assertEquals(0, memory.collectGarbage());
         assertEquals(1, memory.getHeap().size());
+    }
+
+    @Test
+    void scalarAssignmentCannotCorruptAnArrayAddress() {
+        Memory memory = new Memory();
+        memory.declTab("values", 1, Type.INT);
+
+        assertThrows(MemoryException.class, () -> memory.affecterVal("values", 42));
+        assertEquals(1, memory.arrayLength("values"));
+    }
+
+    @Test
+    void clearReleasesHeapBlocksAndResetsTheRootScope() {
+        Memory memory = new Memory();
+        memory.declTab("values", 1, Type.INT);
+        memory.pushScope();
+        memory.declVar("local", 1);
+
+        memory.clear();
+
+        assertEquals(0, memory.getHeap().size());
+        assertEquals(0, memory.getScopeDepth());
+        assertEquals(0, memory.size());
     }
 }
