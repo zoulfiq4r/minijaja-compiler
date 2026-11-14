@@ -1,13 +1,10 @@
 package fr.ufrst.mlinfo.gl.amohamm2;
 
-/**
- * Hello world!
- *
- */
-public class App 
-{
-    public static void main( String[] args )
-    {
-        System.out.println( "Hello World!" );
+import fr.ufrst.mlinfo.gl.amohamm2.gui.MiniJajaApp;
+
+/** Entry point used by the packaged application. */
+public class App {
+    public static void main(String[] args) {
+        MiniJajaApp.main(args);
     }
 }
