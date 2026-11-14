@@ -2,6 +2,8 @@ package fr.ufrst.mlinfo.gl.amohamm2.jajacode;
 
 import fr.ufrst.mlinfo.gl.amohamm2.parser.MiniJajaParser;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.ParseException;
+import fr.ufrst.mlinfo.gl.amohamm2.memory.Nature;
+import fr.ufrst.mlinfo.gl.amohamm2.memory.Type;
 import org.junit.jupiter.api.Test;
 
 import java.io.StringReader;
@@ -73,6 +75,76 @@ class JajaCodeInterpreterTest {
                 () -> interpreter.execute(program)
         );
         assertTrue(error.getMessage().contains("integer operands"));
+    }
+
+    @Test
+    void executesDeclarationsAssignmentsAndOutputUsingProjectMemory() {
+        JajaCodeProgram program = new JajaCodeProgram(List.of(
+                JajaCodeInstruction.push(10),
+                JajaCodeInstruction.declare("value", Type.INT, Nature.VAR, true),
+                JajaCodeInstruction.named(Opcode.LOAD, "value"),
+                JajaCodeInstruction.push(5),
+                JajaCodeInstruction.of(Opcode.ADD),
+                JajaCodeInstruction.named(Opcode.STORE, "value"),
+                JajaCodeInstruction.named(Opcode.LOAD, "value"),
+                JajaCodeInstruction.of(Opcode.WRITE),
+                JajaCodeInstruction.of(Opcode.JCSTOP)
+        ));
+
+        assertEquals("15", interpreter.executeProgram(program));
+    }
+
+    @Test
+    void executesArrayAllocationAccessUpdateAndLength() {
+        JajaCodeProgram program = new JajaCodeProgram(List.of(
+                JajaCodeInstruction.push(3),
+                JajaCodeInstruction.declareArray("values", Type.INT),
+                JajaCodeInstruction.push(1),
+                JajaCodeInstruction.push(7),
+                JajaCodeInstruction.named(Opcode.ASTORE, "values"),
+                JajaCodeInstruction.push(1),
+                JajaCodeInstruction.named(Opcode.ALOAD, "values"),
+                JajaCodeInstruction.of(Opcode.WRITE),
+                JajaCodeInstruction.named(Opcode.LENGTH, "values"),
+                JajaCodeInstruction.of(Opcode.WRITELN),
+                JajaCodeInstruction.of(Opcode.JCSTOP)
+        ));
+
+        assertEquals("73" + System.lineSeparator(), interpreter.executeProgram(program));
+    }
+
+    @Test
+    void executesConditionalBranchesAndMethodReturns() {
+        JajaCodeProgram program = new JajaCodeProgram(List.of(
+                JajaCodeInstruction.push(4),
+                JajaCodeInstruction.declare("identity", Type.INT, Nature.METH, true),
+                JajaCodeInstruction.address(Opcode.GOTO, 7),
+                JajaCodeInstruction.declare("parameter", Type.INT, Nature.VAR, true),
+                JajaCodeInstruction.named(Opcode.LOAD, "parameter"),
+                JajaCodeInstruction.of(Opcode.RETURN),
+                JajaCodeInstruction.push(9),
+                JajaCodeInstruction.named(Opcode.INVOKE, "identity"),
+                JajaCodeInstruction.of(Opcode.WRITE),
+                JajaCodeInstruction.of(Opcode.JCSTOP)
+        ));
+
+        assertEquals("9", interpreter.executeProgram(program));
+    }
+
+    @Test
+    void executesBooleanBranchAndStopsAtJcstop() {
+        JajaCodeProgram program = new JajaCodeProgram(List.of(
+                JajaCodeInstruction.push(true),
+                JajaCodeInstruction.address(Opcode.IF, 5),
+                JajaCodeInstruction.push("wrong"),
+                JajaCodeInstruction.address(Opcode.GOTO, 6),
+                JajaCodeInstruction.push("right"),
+                JajaCodeInstruction.of(Opcode.WRITE),
+                JajaCodeInstruction.of(Opcode.JCSTOP),
+                JajaCodeInstruction.push("unreachable")
+        ));
+
+        assertEquals("right", interpreter.executeProgram(program));
     }
 
     private Object execute(String expression) throws ParseException {
