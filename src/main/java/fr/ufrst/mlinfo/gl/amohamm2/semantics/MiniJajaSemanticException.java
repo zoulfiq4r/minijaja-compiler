@@ -1,4 +1,4 @@
-package fr.ufrst.mlinfo.gl.amohamm2.parser;
+package fr.ufrst.mlinfo.gl.amohamm2.semantics;
 
 /** Raised when a syntactically valid MiniJaja program violates language rules. */
 public class MiniJajaSemanticException extends Exception {

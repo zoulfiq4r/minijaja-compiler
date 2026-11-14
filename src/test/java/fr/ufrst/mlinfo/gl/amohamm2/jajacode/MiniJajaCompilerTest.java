@@ -1,0 +1,120 @@
+package fr.ufrst.mlinfo.gl.amohamm2.jajacode;
+
+import fr.ufrst.mlinfo.gl.amohamm2.parser.MiniJajaParser;
+import fr.ufrst.mlinfo.gl.amohamm2.semantics.MiniJajaSemanticException;
+import org.junit.jupiter.api.Test;
+
+import java.io.StringReader;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class MiniJajaCompilerTest {
+
+    @Test
+    void compiledProgramMatchesAstInterpreterForArraysMethodsAndControlFlow() throws Exception {
+        String source = """
+                class Complete {
+                  int values[3];
+                  final int limit = 3;
+                  int twice(int value) {
+                    return value * 2;
+                  };
+                  void print(int value) {
+                    writeln(value);
+                  };
+                  main {
+                    int size = length(values);
+                    values[0] = size;
+                    values[0] += 1;
+                    values[0]++;
+                    if (values[0] > limit) {
+                      print(twice(values[0]));
+                    } else {
+                      write("wrong");
+                    };
+                    while (values[0] > 0) {
+                      values[0] += -1;
+                    };
+                  }
+                }
+                """;
+
+        String interpreted = String.valueOf(new MiniJajaParser(new StringReader(source))
+                .parseProgram().evaluate());
+        JajaCodeProgram compiled = new MiniJajaCompiler().compile(source);
+        String executed = String.valueOf(new JajaCodeInterpreter().execute(compiled));
+
+        assertEquals(interpreted, executed);
+        assertEquals("10" + System.lineSeparator(), executed);
+    }
+
+    @Test
+    void compiledProgramMatchesAstInterpreterForScalarCallsAndElseBranch() throws Exception {
+        String source = """
+                class Branches {
+                  int count = 1;
+                  int add(int left, int right) {
+                    return left + right;
+                  };
+                  main {
+                    count = add(count, 1);
+                    if (count > 5) {
+                      write("bad");
+                    } else {
+                      write("ok");
+                    };
+                  }
+                }
+                """;
+
+        String interpreted = String.valueOf(new MiniJajaParser(new StringReader(source))
+                .parseProgram().evaluate());
+        String executed = String.valueOf(new JajaCodeInterpreter().execute(
+                new MiniJajaCompiler().compile(source)));
+
+        assertEquals(interpreted, executed);
+        assertEquals("ok", executed);
+    }
+
+    @Test
+    void compiledProgramMatchesAstInterpreterForRecursiveMethods() throws Exception {
+        String source = """
+                class Recursion {
+                  int sum(int number) {
+                    if (number > 0) {
+                      return number + sum(number - 1);
+                    } else {
+                      return 0;
+                    };
+                  };
+                  main {
+                    int result = sum(4);
+                    writeln(result);
+                  }
+                }
+                """;
+
+        String interpreted = String.valueOf(new MiniJajaParser(new StringReader(source))
+                .parseProgram().evaluate());
+        String executed = String.valueOf(new JajaCodeInterpreter().execute(
+                new MiniJajaCompiler().compile(source)));
+
+        assertEquals(interpreted, executed);
+        assertEquals("10" + System.lineSeparator(), executed);
+    }
+
+    @Test
+    void rejectsForwardFieldReferencesThatTheInterpreterCannotExecute() {
+        String source = """
+                class Fields {
+                  int first = second;
+                  int second = 1;
+                  main { }
+                }
+                """;
+
+        assertThrows(MiniJajaSemanticException.class,
+                () -> new MiniJajaCompiler().compile(source));
+    }
+}
