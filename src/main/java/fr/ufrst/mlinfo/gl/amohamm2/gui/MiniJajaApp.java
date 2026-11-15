@@ -1,108 +1,385 @@
 package fr.ufrst.mlinfo.gl.amohamm2.gui;
 
 import javafx.application.Application;
+import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MiniJajaApp extends Application {
     private final MiniJajaService service = new MiniJajaService();
-    private final LineNumberedTextArea editor = new LineNumberedTextArea();
-    private final TextArea output = new TextArea();
-    private Path currentFile;
+    private final TabPane editorTabs = new TabPane();
+    private final TabPane bottomTabs = new TabPane();
+    private final TextArea console = outputArea();
+    private final TextArea problems = outputArea();
+    private final TextArea buildLog = outputArea();
+    private final Label status = new Label("Ready");
+    private final Label cursor = new Label("Ln 1, Col 1");
+    private final Label fileType = new Label("MiniJaja");
+    private final List<EditorDocument> documents = new ArrayList<>();
+    private Stage stage;
+    private int untitledNumber = 1;
 
     @Override
-    public void start(Stage stage) {
-        Button load = new Button("Load");
-        Button save = new Button("Save");
-        Button saveAs = new Button("Save As");
-        Button compile = new Button("Compile");
-        Button execute = new Button("Execute");
-        Button runJajaCodeExpression = new Button("Run as JajaCode expression");
+    public void start(Stage primaryStage) {
+        stage = primaryStage;
+        BorderPane root = new BorderPane();
+        root.getStyleClass().add("app-root");
+        root.setTop(new VBox(createMenuBar(), createToolbar()));
 
-        editor.setPromptText("Class-wrapped MiniJaja program, or an arithmetic/logical expression for the JajaCode button");
-        output.setEditable(false);
-        output.setPromptText("Output");
+        editorTabs.getStyleClass().add("editor-tabs");
+        editorTabs.getSelectionModel().selectedItemProperty().addListener(
+                (observable, oldTab, newTab) -> updateStatusForCurrentDocument());
 
-        load.setOnAction(e -> {
-            File f = new FileChooser().showOpenDialog(stage);
-            if (f == null) return;
-            try {
-                editor.setText(service.load(f.toPath()));
-                currentFile = f.toPath();
-                output.setText("File loaded. Click Compile to check it.");
-            } catch (MiniJajaException ex) { showError(ex); }
+        bottomTabs.getStyleClass().add("bottom-tabs");
+        bottomTabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+        bottomTabs.getTabs().addAll(
+                panelTab("Console", console),
+                panelTab("Problems", problems),
+                panelTab("Build Log", buildLog));
+        bottomTabs.setPrefHeight(170);
+
+        SplitPane center = new SplitPane(editorTabs, bottomTabs);
+        center.setOrientation(javafx.geometry.Orientation.VERTICAL);
+        center.setDividerPositions(0.72);
+        root.setCenter(center);
+        root.setBottom(createStatusBar());
+
+        Scene scene = new Scene(root, 1100, 720);
+        String stylesheet = getClass().getResource("/dark-theme.css").toExternalForm();
+        scene.getStylesheets().add(stylesheet);
+        primaryStage.setTitle("MiniJaja Workbench");
+        primaryStage.setScene(scene);
+        primaryStage.setOnCloseRequest(event -> {
+            if (!confirmCloseAll()) event.consume();
         });
-
-        save.setOnAction(e -> save(stage));
-        saveAs.setOnAction(e -> saveAs(stage));
-
-        compile.setOnAction(e -> {
-            try {
-                service.compile(editor.getText());
-                output.setText("Compilation successful.");
-            } catch (MiniJajaException ex) { showError(ex); }
-        });
-
-        execute.setOnAction(e -> {
-            try {
-                output.setText(service.execute());
-            } catch (MiniJajaException ex) { showError(ex); }
-        });
-
-        runJajaCodeExpression.setOnAction(e -> {
-            try {
-                output.setText(service.runJajaCodeExpression(editor.getText()));
-            } catch (MiniJajaException ex) { showError(ex); }
-        });
-
-        HBox buttons = new HBox(8, load, save, saveAs, compile, execute, runJajaCodeExpression);
-        VBox root = new VBox(8, buttons, editor, output);
-        root.setPadding(new Insets(10));
-        VBox.setVgrow(editor, Priority.ALWAYS);
-        VBox.setVgrow(output, Priority.SOMETIMES);
-
-        stage.setTitle("MiniJaja");
-        stage.setScene(new Scene(root, 800, 600));
-        stage.show();
+        newDocument();
+        primaryStage.show();
     }
 
-    private void save(Stage stage) {
-        if (currentFile == null) {
-            saveAs(stage);
-            return;
-        }
+    private MenuBar createMenuBar() {
+        Menu file = new Menu("File");
+        MenuItem newFile = menuItem("New", "Ctrl+N", this::newDocument);
+        MenuItem open = menuItem("Open", "Ctrl+O", () -> openFile(stage));
+        MenuItem save = menuItem("Save", "Ctrl+S", () -> saveCurrent(stage));
+        MenuItem saveAs = menuItem("Save As", "Ctrl+Shift+S", () -> saveAs(stage));
+        MenuItem close = menuItem("Close Tab", "Ctrl+W", this::closeCurrentDocument);
+        file.getItems().addAll(newFile, open, save, saveAs, new SeparatorMenuItem(), close);
 
+        Menu edit = new Menu("Edit");
+        MenuItem selectAll = new MenuItem("Select All");
+        selectAll.setAccelerator(new KeyCodeCombination(KeyCode.A, KeyCombination.SHORTCUT_DOWN));
+        selectAll.setOnAction(event -> currentEditor().ifPresent(LineNumberedTextArea::selectAll));
+        edit.getItems().add(selectAll);
+
+        Menu run = new Menu("Run");
+        run.getItems().addAll(
+                menuItem("Compile", "F6", this::compileCurrent),
+                menuItem("Run MiniJaja", "F5", this::executeCurrent),
+                menuItem("Run JajaCode Expression", "Shift+F5", this::runJajaCodeExpression));
+
+        Menu view = new Menu("View");
+        CheckMenuItem showBottom = new CheckMenuItem("Show bottom panel");
+        showBottom.setSelected(true);
+        showBottom.setOnAction(event -> {
+            bottomTabs.setVisible(showBottom.isSelected());
+            bottomTabs.setManaged(showBottom.isSelected());
+        });
+        view.getItems().add(showBottom);
+
+        Menu help = new Menu("Help");
+        MenuItem about = new MenuItem("About MiniJaja Workbench");
+        about.setOnAction(event -> showInfo("MiniJaja Workbench", "A JavaFX environment for MiniJaja compilation."));
+        help.getItems().add(about);
+        return new MenuBar(file, edit, view, run, help);
+    }
+
+    private ToolBar createToolbar() {
+        Button newButton = toolbarButton("New", this::newDocument);
+        Button openButton = toolbarButton("Open", () -> openFile(stage));
+        Button saveButton = toolbarButton("Save", () -> saveCurrent(stage));
+        Button compileButton = toolbarButton("Compile", this::compileCurrent);
+        Button runButton = toolbarButton("Run MiniJaja", this::executeCurrent);
+        Button expressionButton = toolbarButton("Run JajaCode", this::runJajaCodeExpression);
+        Button stopButton = toolbarButton("Stop", () -> setStatus("Ready"));
+        Separator separator = new Separator();
+        ToolBar toolbar = new ToolBar(newButton, openButton, saveButton, separator,
+                compileButton, runButton, expressionButton, stopButton);
+        toolbar.getStyleClass().add("main-toolbar");
+        return toolbar;
+    }
+
+    private HBox createStatusBar() {
+        HBox bar = new HBox(14, status, new Separator(javafx.geometry.Orientation.VERTICAL),
+                cursor, fileType);
+        bar.setAlignment(Pos.CENTER_LEFT);
+        bar.setPadding(new Insets(5, 10, 5, 10));
+        bar.getStyleClass().add("status-bar");
+        HBox.setHgrow(status, Priority.ALWAYS);
+        return bar;
+    }
+
+    private void newDocument() {
+        LineNumberedTextArea editor = new LineNumberedTextArea();
+        EditorDocument document = new EditorDocument(editor, null, "Untitled-" + untitledNumber++ + ".mjj");
+        addDocument(document);
+        editor.requestEditorFocus();
+    }
+
+    private void addDocument(EditorDocument document) {
+        documents.add(document);
+        Tab tab = new Tab(document.displayName(), document.editor);
+        tab.setUserData(document);
+        tab.setOnClosed(event -> documents.remove(document));
+        document.tab = tab;
+        document.editor.setPromptText("Write a class-wrapped MiniJaja program here...");
+        document.editor.caretPositionProperty().addListener((observable, oldValue, newValue) ->
+                updateCursor(document.editor, newValue.intValue()));
+        document.editor.textProperty().addListener((observable, oldText, newText) -> {
+            if (!document.loading) {
+                document.dirty = true;
+                updateTabTitle(document);
+            }
+        });
+        editorTabs.getTabs().add(tab);
+        editorTabs.getSelectionModel().select(tab);
+        updateCursor(document.editor, document.editor.caretPositionProperty().get());
+    }
+
+    private void openFile(Stage owner) {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Open MiniJaja File");
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("MiniJaja files", "*.mjj", "*.mj", "*.txt"));
+        File file = chooser.showOpenDialog(owner);
+        if (file == null) return;
         try {
-            service.save(currentFile, editor.getText());
-            output.setText("File saved.");
-        } catch (MiniJajaException ex) { showError(ex); }
+            EditorDocument document = new EditorDocument(new LineNumberedTextArea(),
+                    file.toPath(), file.getName());
+            document.loading = true;
+            document.editor.setText(service.load(file.toPath()));
+            document.loading = false;
+            document.dirty = false;
+            addDocument(document);
+            setStatus("Loaded " + file.getName());
+        } catch (MiniJajaException ex) {
+            showError(ex);
+        }
     }
 
-    private void saveAs(Stage stage) {
+    private void saveCurrent(Stage owner) {
+        currentDocument().ifPresent(document -> {
+            if (document.file == null) saveAs(owner);
+            else saveDocument(document);
+        });
+    }
+
+    private void saveAs(Stage owner) {
+        EditorDocument document = currentDocument().orElse(null);
+        if (document == null) return;
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Save MiniJaja File");
         chooser.getExtensionFilters().add(
                 new FileChooser.ExtensionFilter("MiniJaja files", "*.mjj", "*.mj"));
-        File f = chooser.showSaveDialog(stage);
-        if (f == null) return;
+        File file = chooser.showSaveDialog(owner);
+        if (file == null) return;
+        document.file = file.toPath();
+        document.name = file.getName();
+        saveDocument(document);
+    }
 
+    private void saveDocument(EditorDocument document) {
         try {
-            service.save(f.toPath(), editor.getText());
-            currentFile = f.toPath();
-            output.setText("File saved.");
-        } catch (MiniJajaException ex) { showError(ex); }
+            service.save(document.file, document.editor.getText());
+            document.dirty = false;
+            updateTabTitle(document);
+            setStatus("Saved " + document.name);
+        } catch (MiniJajaException ex) {
+            showError(ex);
+        }
+    }
+
+    private void compileCurrent() {
+        EditorDocument document = currentDocument().orElse(null);
+        if (document == null) return;
+        setStatus("Compiling...");
+        buildLog.setText("Parsing " + document.name + System.lineSeparator()
+                + "Running semantic checks..." + System.lineSeparator());
+        try {
+            service.compile(document.editor.getText());
+            problems.clear();
+            buildLog.appendText("Compilation successful." + System.lineSeparator());
+            console.appendText("[compile] " + document.name + " succeeded" + System.lineSeparator());
+            setStatus("Ready");
+            bottomTabs.getSelectionModel().select(0);
+        } catch (MiniJajaException ex) {
+            problems.setText(ex.getMessage());
+            buildLog.appendText("Compilation failed." + System.lineSeparator());
+            showError(ex);
+        }
+    }
+
+    private void executeCurrent() {
+        setStatus("Running...");
+        try {
+            String result = service.execute();
+            console.appendText("[run]" + System.lineSeparator() + result + System.lineSeparator());
+            setStatus("Ready");
+        } catch (MiniJajaException ex) {
+            showError(ex);
+        }
+    }
+
+    private void runJajaCodeExpression() {
+        EditorDocument document = currentDocument().orElse(null);
+        if (document == null) return;
+        setStatus("Running JajaCode...");
+        try {
+            String result = service.runJajaCodeExpression(document.editor.getText());
+            console.appendText("[jajacode]" + System.lineSeparator() + result + System.lineSeparator());
+            setStatus("Ready");
+        } catch (MiniJajaException ex) {
+            showError(ex);
+        }
+    }
+
+    private void closeCurrentDocument() {
+        Tab tab = editorTabs.getSelectionModel().getSelectedItem();
+        if (tab == null) return;
+        EditorDocument document = (EditorDocument) tab.getUserData();
+        if (document.dirty && !confirm("Unsaved changes", "Close without saving " + document.name + "?")) return;
+        editorTabs.getTabs().remove(tab);
+        documents.remove(document);
+        if (editorTabs.getTabs().isEmpty()) newDocument();
+    }
+
+    private boolean confirmCloseAll() {
+        for (EditorDocument document : new ArrayList<>(documents)) {
+            if (document.dirty && !confirm("Unsaved changes", "Close without saving " + document.name + "?")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private java.util.Optional<EditorDocument> currentDocument() {
+        Tab tab = editorTabs.getSelectionModel().getSelectedItem();
+        return tab == null ? java.util.Optional.empty()
+                : java.util.Optional.of((EditorDocument) tab.getUserData());
+    }
+
+    private java.util.Optional<LineNumberedTextArea> currentEditor() {
+        return currentDocument().map(document -> document.editor);
+    }
+
+    private void updateTabTitle(EditorDocument document) {
+        if (document.tab != null) document.tab.setText((document.dirty ? "● " : "") + document.displayName());
+    }
+
+    private void updateStatusForCurrentDocument() {
+        currentDocument().ifPresent(document ->
+                updateCursor(document.editor, document.editor.caretPositionProperty().get()));
+    }
+
+    private void updateCursor(LineNumberedTextArea editor, int caret) {
+        String text = editor.getText();
+        int line = 1;
+        int column = 1;
+        for (int index = 0; index < caret && index < text.length(); index++) {
+            if (text.charAt(index) == '\n') {
+                line++;
+                column = 1;
+            } else {
+                column++;
+            }
+        }
+        cursor.setText("Ln " + line + ", Col " + column);
+        fileType.setText("MiniJaja");
+    }
+
+    private MenuItem menuItem(String text, String shortcut, Runnable action) {
+        MenuItem item = new MenuItem(text);
+        item.setAccelerator(KeyCombination.keyCombination(shortcut));
+        item.setOnAction(event -> action.run());
+        return item;
+    }
+
+    private Button toolbarButton(String text, Runnable action) {
+        Button button = new Button(text);
+        button.setOnAction(event -> action.run());
+        button.setTooltip(new Tooltip(text));
+        return button;
+    }
+
+    private Tab panelTab(String name, TextArea area) {
+        Tab tab = new Tab(name, area);
+        tab.setClosable(false);
+        return tab;
+    }
+
+    private static TextArea outputArea() {
+        TextArea area = new TextArea();
+        area.setEditable(false);
+        area.setWrapText(false);
+        return area;
     }
 
     private void showError(MiniJajaException ex) {
-        output.setText("Error: " + ex.getMessage());
+        problems.setText(ex.getMessage());
+        bottomTabs.getSelectionModel().select(1);
+        setStatus("Error");
     }
 
-    public static void main(String[] args) { launch(args); }
+    private void setStatus(String message) {
+        status.setText(message);
+    }
+
+    private void showInfo(String title, String message) {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION, message, ButtonType.OK);
+        alert.setTitle(title);
+        alert.setHeaderText(null);
+        alert.showAndWait();
+    }
+
+    private boolean confirm(String title, String message) {
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, message, ButtonType.YES, ButtonType.NO);
+        alert.setTitle(title);
+        alert.setHeaderText(null);
+        return alert.showAndWait().orElse(ButtonType.NO) == ButtonType.YES;
+    }
+
+    private static final class EditorDocument {
+        private final LineNumberedTextArea editor;
+        private Path file;
+        private String name;
+        private boolean dirty;
+        private boolean loading;
+        private Tab tab;
+
+        private EditorDocument(LineNumberedTextArea editor, Path file, String name) {
+            this.editor = editor;
+            this.file = file;
+            this.name = name;
+        }
+
+        private String displayName() {
+            return name + (file == null ? "" : "");
+        }
+    }
+
+    public static void main(String[] args) {
+        launch(args);
+    }
 }

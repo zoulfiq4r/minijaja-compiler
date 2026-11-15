@@ -7,6 +7,8 @@ import javafx.scene.control.TextArea;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.beans.property.ReadOnlyIntegerProperty;
+import javafx.beans.property.ReadOnlyStringProperty;
 
 public final class LineNumberedTextArea extends HBox {
     private static final double LINE_HEIGHT = 18;
@@ -17,18 +19,16 @@ public final class LineNumberedTextArea extends HBox {
     private final VBox lineNumbers = new VBox();
 
     public LineNumberedTextArea() {
+        getStyleClass().add("line-numbered-editor");
         textArea.setStyle("-fx-font-family: monospace; -fx-font-size: 13px;");
+        textArea.getStyleClass().add("code-editor");
         textArea.setPadding(new Insets(4, HORIZONTAL_PADDING, 4, HORIZONTAL_PADDING));
         textArea.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
 
         lineNumbers.setAlignment(Pos.TOP_RIGHT);
         lineNumbers.setPadding(new Insets(4, GUTTER_PADDING, 4, GUTTER_PADDING));
         lineNumbers.setMouseTransparent(true);
-        lineNumbers.setStyle(
-                "-fx-background-color: #f2f2f2;"
-                        + "-fx-border-color: #d0d0d0;"
-                        + "-fx-border-width: 0 1 0 0;"
-        );
+        lineNumbers.getStyleClass().add("line-number-gutter");
 
         getChildren().addAll(lineNumbers, textArea);
         HBox.setHgrow(textArea, Priority.ALWAYS);
@@ -51,6 +51,22 @@ public final class LineNumberedTextArea extends HBox {
 
     public void setPromptText(String text) {
         textArea.setPromptText(text);
+    }
+
+    public ReadOnlyIntegerProperty caretPositionProperty() {
+        return textArea.caretPositionProperty();
+    }
+
+    public ReadOnlyStringProperty textProperty() {
+        return textArea.textProperty();
+    }
+
+    public void selectAll() {
+        textArea.selectAll();
+    }
+
+    public void requestEditorFocus() {
+        textArea.requestFocus();
     }
 
     private void updateLineNumbers(String text) {
