@@ -18,6 +18,13 @@ public class MiniJajaServiceTest {
     }
 
     @Test
+    void saveWritesFileContent(@TempDir Path dir) throws Exception {
+        Path f = dir.resolve("prog.mjj");
+        new MiniJajaService().save(f, "class Test { main { } }");
+        assertEquals("class Test { main { } }", Files.readString(f));
+    }
+
+    @Test
     void compileThenExecuteShowsResult() throws Exception {
         MiniJajaService s = new MiniJajaService();
 
