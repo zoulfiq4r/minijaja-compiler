@@ -12,7 +12,7 @@ import java.io.File;
 
 public class MiniJajaApp extends Application {
     private final MiniJajaService service = new MiniJajaService();
-    private final TextArea editor = new TextArea();
+    private final LineNumberedTextArea editor = new LineNumberedTextArea();
     private final TextArea output = new TextArea();
 
     @Override
