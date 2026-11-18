@@ -3,8 +3,12 @@ package fr.ufrst.mlinfo.gl.amohamm2.gui;
 
 import fr.ufrst.mlinfo.gl.amohamm2.parser.MiniJajaParser;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.ParseException;
-import fr.ufrst.mlinfo.gl.amohamm2.parser.SimpleNode;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.TokenMgrError;
+import fr.ufrst.mlinfo.gl.amohamm2.semantics.MiniJajaSemanticException;
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeInterpreter;
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeProgram;
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.MiniJajaCompiler;
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.MiniJajaExpressionCompiler;
 
 import java.io.IOException;
 import java.io.StringReader;
@@ -13,7 +17,7 @@ import java.nio.file.Path;
 
 public class MiniJajaService {
 
-    private SimpleNode compiled;
+    private JajaCodeProgram compiled;
 
     public String load(Path file) throws MiniJajaException {
         try {
@@ -36,14 +40,16 @@ public class MiniJajaService {
         }
 
         try {
-            compiled = new MiniJajaParser(
+            compiled = new MiniJajaCompiler().compile(new MiniJajaParser(
                 new StringReader(source)
-            ).parseProgram();
+            ).parseProgram());
 
         } catch (ParseException | TokenMgrError e) {
             throw new MiniJajaException(
                 "Syntax error: " + e.getMessage()
             );
+        } catch (MiniJajaSemanticException e) {
+            throw new MiniJajaException("Semantic error: " + e.getMessage());
         }
     }
 
@@ -55,12 +61,31 @@ public class MiniJajaService {
         }
 
         try {
-            return String.valueOf(compiled.evaluate());
+            return String.valueOf(new JajaCodeInterpreter().execute(compiled));
 
         } catch (RuntimeException e) {
             throw new MiniJajaException(
                 "Execution failed: " + e.getMessage()
             );
+        }
+    }
+
+    /** Compiles and runs one arithmetic/logical expression through the JajaCode VM. */
+    public String runJajaCodeExpression(String expression) throws MiniJajaException {
+        if (expression == null || expression.isBlank()) {
+            throw new MiniJajaException("Enter an arithmetic or logical expression first.");
+        }
+
+        try {
+            JajaCodeProgram program = new MiniJajaExpressionCompiler().compile(expression);
+            Object result = new JajaCodeInterpreter().execute(program);
+            return "Generated JajaCode:" + System.lineSeparator()
+                    + program + System.lineSeparator()
+                    + "Result: " + result;
+        } catch (ParseException | TokenMgrError e) {
+            throw new MiniJajaException("Expression syntax error: " + e.getMessage());
+        } catch (RuntimeException e) {
+            throw new MiniJajaException("JajaCode execution failed: " + e.getMessage());
         }
     }
 }

@@ -1,0 +1,241 @@
+package fr.ufrst.mlinfo.gl.amohamm2.jajacode;
+
+import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
+import fr.ufrst.mlinfo.gl.amohamm2.memory.Nature;
+import fr.ufrst.mlinfo.gl.amohamm2.memory.Type;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeInstruction.Opcode;
+
+/** Executes expression and complete-program JajaCode using the MiniJaja memory model. */
+public final class JajaCodeInterpreter {
+
+    public Object execute(JajaCodeProgram program) {
+        Execution execution = run(program);
+        if (program.kind() == JajaCodeProgram.Kind.PROGRAM) {
+            if (!execution.stack.isEmpty()) {
+                throw new IllegalStateException("A complete JajaCode program left values on the operand stack");
+            }
+            return execution.output;
+        }
+        if (execution.stack.size() != 1) {
+            throw new IllegalStateException("JajaCode must leave exactly one result on the stack; found "
+                    + execution.stack.size());
+        }
+        return execution.stack.pop();
+    }
+
+    private Execution run(JajaCodeProgram program) {
+        Memory memory = new Memory();
+        StringBuilder output = new StringBuilder();
+        Deque<Object> stack = new ArrayDeque<>();
+        Deque<CallFrame> calls = new ArrayDeque<>();
+        Map<String, MethodEntry> methods = new HashMap<>();
+        List<JajaCodeInstruction> instructions = program.instructions();
+
+        int pc = 0;
+        execution:
+        while (pc < instructions.size()) {
+            JajaCodeInstruction instruction = instructions.get(pc);
+            Opcode opcode = instruction.opcode();
+            List<Object> operands = instruction.operands();
+            switch (opcode) {
+                case INIT, NOP -> pc++;
+                case PUSH -> {
+                    stack.push(instruction.operand());
+                    pc++;
+                }
+                case POP -> {
+                    pop(stack, opcode);
+                    pc++;
+                }
+                case SWAP -> {
+                    Object first = pop(stack, opcode);
+                    Object second = pop(stack, opcode);
+                    stack.push(first);
+                    stack.push(second);
+                    pc++;
+                }
+                case NEW -> {
+                    declare(memory, methods, operands);
+                    pc++;
+                }
+                case NEWARRAY -> {
+                    int length = integer(pop(stack, opcode), opcode);
+                    memory.declTab((String) operands.get(0), length, (Type) operands.get(1));
+                    pc++;
+                }
+                case LOAD -> {
+                    String name = (String) operands.getFirst();
+                    Nature nature = memory.getNature(name);
+                    if (nature == Nature.TAB || nature == Nature.METH) {
+                        throw new IllegalArgumentException("JajaCode load requires a scalar identifier: " + name);
+                    }
+                    stack.push(memory.getVal(name));
+                    pc++;
+                }
+                case ALOAD -> {
+                    int index = integer(pop(stack, opcode), opcode);
+                    stack.push(memory.getArrayElement((String) operands.getFirst(), index));
+                    pc++;
+                }
+                case STORE -> {
+                    memory.affecterVal((String) operands.getFirst(), pop(stack, opcode));
+                    pc++;
+                }
+                case ASTORE -> {
+                    Object value = pop(stack, opcode);
+                    int index = integer(pop(stack, opcode), opcode);
+                    memory.setArrayElement((String) operands.getFirst(), index, value);
+                    pc++;
+                }
+                case INC -> {
+                    String name = (String) operands.getFirst();
+                    int delta = integer(pop(stack, opcode), opcode);
+                    memory.affecterVal(name, integer(memory.getVal(name), opcode) + delta);
+                    pc++;
+                }
+                case AINC -> {
+                    String name = (String) operands.getFirst();
+                    int delta = integer(pop(stack, opcode), opcode);
+                    int index = integer(pop(stack, opcode), opcode);
+                    memory.setArrayElement(name, index,
+                            integer(memory.getArrayElement(name, index), opcode) + delta);
+                    pc++;
+                }
+                case LENGTH -> {
+                    stack.push(memory.arrayLength((String) operands.getFirst()));
+                    pc++;
+                }
+                case INVOKE -> {
+                    String name = (String) operands.getFirst();
+                    MethodEntry entry = methods.get(name);
+                    if (entry == null) throw new IllegalArgumentException("Unknown JajaCode method: " + name);
+                    calls.push(new CallFrame(pc + 1, entry.returnType));
+                    memory.pushScope();
+                    pc = entry.address - 1;
+                }
+                case RETURN -> {
+                    if (calls.isEmpty()) throw new IllegalStateException("JajaCode return outside a method");
+                    CallFrame frame = calls.pop();
+                    Object result = frame.returnType == Type.VOID ? null : pop(stack, opcode);
+                    memory.popScope();
+                    if (result != null) stack.push(result);
+                    pc = frame.returnPc;
+                }
+                case WRITE -> {
+                    output.append(String.valueOf(pop(stack, opcode)));
+                    pc++;
+                }
+                case WRITELN -> {
+                    output.append(String.valueOf(pop(stack, opcode))).append(System.lineSeparator());
+                    pc++;
+                }
+                case GOTO -> pc = address(operands.getFirst(), instructions.size(), opcode) - 1;
+                case IF -> {
+                    boolean condition = bool(pop(stack, opcode), opcode);
+                    pc = condition ? pc + 1 : address(operands.getFirst(), instructions.size(), opcode) - 1;
+                }
+                case ADD -> { binaryInteger(stack, opcode, (left, right) -> left + right); pc++; }
+                case SUB -> { binaryInteger(stack, opcode, (left, right) -> left - right); pc++; }
+                case MUL -> { binaryInteger(stack, opcode, (left, right) -> left * right); pc++; }
+                case DIV -> { divide(stack); pc++; }
+                case NEG -> { stack.push(-integer(pop(stack, opcode), opcode)); pc++; }
+                case NOT -> { stack.push(!bool(pop(stack, opcode), opcode)); pc++; }
+                case CMP -> { compare(stack, opcode); pc++; }
+                case SUP -> { binaryInteger(stack, opcode, (left, right) -> left > right); pc++; }
+                case AND -> { binaryBoolean(stack, opcode, (left, right) -> left && right); pc++; }
+                case OR -> { binaryBoolean(stack, opcode, (left, right) -> left || right); pc++; }
+                case JCSTOP -> {
+                    if (!calls.isEmpty()) throw new IllegalStateException("JajaCode stopped while a method was active");
+                    break execution;
+                }
+            }
+        }
+        return new Execution(stack, output.toString());
+    }
+
+    private static void declare(Memory memory, Map<String, MethodEntry> methods, List<Object> operands) {
+        String name = (String) operands.get(0);
+        Type type = (Type) operands.get(1);
+        Nature nature = (Nature) operands.get(2);
+        Object value = operands.get(3);
+        switch (nature) {
+            case VAR -> memory.declVar(name, value, type);
+            case CST -> memory.declCst(name, value, type);
+            case VCST -> memory.declCst(name, null, type);
+            case METH -> {
+                int address = (Integer) value;
+                MethodEntry entry = new MethodEntry(address, type);
+                methods.put(name, entry);
+                memory.declMeth(name, entry, type);
+            }
+            case TAB -> throw new IllegalArgumentException("Use newarray to declare an array");
+        }
+    }
+
+    private static int address(Object value, int instructionCount, Opcode opcode) {
+        int address = (Integer) value;
+        if (address < 1 || address > instructionCount) {
+            throw new IllegalArgumentException("JajaCode '" + opcode.mnemonic() + "' has invalid address " + address);
+        }
+        return address;
+    }
+
+    private static void divide(Deque<Object> stack) {
+        int right = integer(pop(stack, Opcode.DIV), Opcode.DIV);
+        int left = integer(pop(stack, Opcode.DIV), Opcode.DIV);
+        if (right == 0) throw new ArithmeticException("Division by zero");
+        stack.push(left / right);
+    }
+
+    private static void compare(Deque<Object> stack, Opcode opcode) {
+        Object right = pop(stack, opcode);
+        Object left = pop(stack, opcode);
+        if (left instanceof Integer leftInteger && right instanceof Integer rightInteger) stack.push(leftInteger.equals(rightInteger));
+        else if (left instanceof Boolean leftBoolean && right instanceof Boolean rightBoolean) stack.push(leftBoolean.equals(rightBoolean));
+        else throw typeError(opcode, "two values of the same scalar type");
+    }
+
+    private static void binaryInteger(Deque<Object> stack, Opcode opcode, IntOperation operation) {
+        int right = integer(pop(stack, opcode), opcode);
+        int left = integer(pop(stack, opcode), opcode);
+        stack.push(operation.apply(left, right));
+    }
+
+    private static void binaryBoolean(Deque<Object> stack, Opcode opcode, BoolOperation operation) {
+        boolean right = bool(pop(stack, opcode), opcode);
+        boolean left = bool(pop(stack, opcode), opcode);
+        stack.push(operation.apply(left, right));
+    }
+
+    private static Object pop(Deque<Object> stack, Opcode opcode) {
+        if (stack.isEmpty()) throw new IllegalStateException("JajaCode stack underflow at '" + opcode.mnemonic() + "'");
+        return stack.pop();
+    }
+
+    private static int integer(Object value, Opcode opcode) {
+        if (value instanceof Integer integer) return integer;
+        throw typeError(opcode, "integer operands");
+    }
+
+    private static boolean bool(Object value, Opcode opcode) {
+        if (value instanceof Boolean booleanValue) return booleanValue;
+        throw typeError(opcode, "boolean operands");
+    }
+
+    private static IllegalArgumentException typeError(Opcode opcode, String expected) {
+        return new IllegalArgumentException("JajaCode '" + opcode.mnemonic() + "' requires " + expected);
+    }
+
+    private record MethodEntry(int address, Type returnType) { }
+    private record CallFrame(int returnPc, Type returnType) { }
+    private record Execution(Deque<Object> stack, String output) { }
+    @FunctionalInterface private interface IntOperation { Object apply(int left, int right); }
+    @FunctionalInterface private interface BoolOperation { boolean apply(boolean left, boolean right); }
+}
