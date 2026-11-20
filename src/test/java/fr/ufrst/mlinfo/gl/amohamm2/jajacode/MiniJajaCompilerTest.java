@@ -117,4 +117,84 @@ class MiniJajaCompilerTest {
         assertThrows(MiniJajaSemanticException.class,
                 () -> new MiniJajaCompiler().compile(source));
     }
+
+    @Test
+    void rejectsReadsBeforeInitializationIncludingSelfAssignment() {
+        String readBeforeAssignment = """
+                class Uninitialized {
+                  main {
+                    int value;
+                    writeln(value);
+                  }
+                }
+                """;
+        String selfAssignment = """
+                class SelfAssignment {
+                  main {
+                    int value;
+                    value = value;
+                  }
+                }
+                """;
+
+        assertThrows(MiniJajaSemanticException.class,
+                () -> new MiniJajaCompiler().compile(readBeforeAssignment));
+        assertThrows(MiniJajaSemanticException.class,
+                () -> new MiniJajaCompiler().compile(selfAssignment));
+    }
+
+    @Test
+    void tracksInitializationAcrossAssignmentsParametersAndBranches() throws Exception {
+        String source = """
+                class Initialized {
+                  int choose(int input) {
+                    int result;
+                    if (input > 0) {
+                      result = input;
+                    } else {
+                      result = 0;
+                    };
+                    return result;
+                  };
+                  main {
+                    int value;
+                    value = choose(3);
+                    writeln(value);
+                  }
+                }
+                """;
+
+        String executed = String.valueOf(new JajaCodeInterpreter().execute(
+                new MiniJajaCompiler().compile(source)));
+
+        assertEquals("3" + System.lineSeparator(), executed);
+    }
+
+    @Test
+    void rejectsInitializationThatOnlyOccursInOneBranchOrDuringCompoundUpdate() {
+        String oneBranch = """
+                class OneBranch {
+                  main {
+                    int value;
+                    if (true) {
+                      value = 1;
+                    };
+                    writeln(value);
+                  }
+                }
+                """;
+        String compoundUpdate = """
+                class CompoundUpdate {
+                  main {
+                    int value;
+                    value += 1;
+                  }
+                }
+                """;
+
+        assertThrows(MiniJajaSemanticException.class,
+                () -> new MiniJajaCompiler().compile(oneBranch));
+        assertThrows(MiniJajaSemanticException.class,
+                () -> new MiniJajaCompiler().compile(compoundUpdate));
+    }
 }
