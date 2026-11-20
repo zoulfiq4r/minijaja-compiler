@@ -419,6 +419,9 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
         if (symbol.kind == Kind.VARIABLE && !context.initializedVariables.contains(symbol)) {
             throw failure("Variable '" + symbol.name + "' has not been initialized.");
         }
+        if (symbol.kind == Kind.CONSTANT && !context.assignedConstants.contains(symbol)) {
+            throw failure("Constant '" + symbol.name + "' has not been initialized.");
+        }
         return symbol.type;
     }
 
