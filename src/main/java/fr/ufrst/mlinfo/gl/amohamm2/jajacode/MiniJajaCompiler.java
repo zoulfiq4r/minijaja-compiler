@@ -1,6 +1,7 @@
 package fr.ufrst.mlinfo.gl.amohamm2.jajacode;
 
 import fr.ufrst.mlinfo.gl.amohamm2.ast.AstSupport;
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeInstruction.Opcode;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Nature;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Type;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.*;
@@ -201,7 +202,12 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
         return null;
     }
 
-    @Override public Object visit(ASTMain node, Object data) { compile(AstSupport.child(node, 0), mode(data)); compile(AstSupport.child(node, 1), mode(data)); return null; }
+    @Override public Object visit(ASTMain node, Object data) {
+     emit(Opcode.MAIN);
+     compile(AstSupport.child(node, 0), mode(data));
+     compile(AstSupport.child(node, 1), mode(data));
+     return null;
+ }
     @Override public Object visit(ASTVars node, Object data) { return visit((SimpleNode) node, data); }
     @Override public Object visit(ASTEntetes node, Object data) { return null; }
     @Override public Object visit(ASTEntete node, Object data) { return null; }
