@@ -47,29 +47,31 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
         private final Scope scope;
         private final Type returnType;
         private final Set<Symbol> assignedConstants;
+        private final Set<Symbol> initializedVariables;
         private final int loopDepth;
         private final Mode mode;
 
         private Context(Scope scope, Type returnType, Set<Symbol> assignedConstants,
-                        int loopDepth, Mode mode) {
+                        Set<Symbol> initializedVariables, int loopDepth, Mode mode) {
             this.scope = scope;
             this.returnType = returnType;
             this.assignedConstants = assignedConstants;
+            this.initializedVariables = initializedVariables;
             this.loopDepth = loopDepth;
             this.mode = mode;
         }
 
         private Context withMode(Mode nextMode) {
-            return new Context(scope, returnType, assignedConstants, loopDepth, nextMode);
+            return new Context(scope, returnType, assignedConstants, initializedVariables, loopDepth, nextMode);
         }
 
-        private Context branch(Set<Symbol> assigned, int nextLoopDepth) {
-            return new Context(scope, returnType, assigned, nextLoopDepth, mode);
+        private Context branch(Set<Symbol> assigned, Set<Symbol> initialized, int nextLoopDepth) {
+            return new Context(scope, returnType, assigned, initialized, nextLoopDepth, mode);
         }
     }
 
     private record TargetContext(Context context, boolean compound) { }
-    private record ParameterContext(Scope scope) { }
+    private record ParameterContext(Scope scope, Set<Symbol> initializedVariables) { }
 
     private static final class SemanticFailure extends RuntimeException {
         private final MiniJajaSemanticException semanticException;
@@ -174,14 +176,16 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
                 AstSupport.typeOf(AstSupport.child(method, 0)), List.copyOf(parameterTypes)));
     }
 
-    private void checkMethod(SimpleNode method, Scope classScope, Set<Symbol> assignedClassConstants) {
+    private void checkMethod(SimpleNode method, Scope classScope, Set<Symbol> assignedClassConstants,
+                             Set<Symbol> initializedClassVariables) {
         Scope methodScope = new Scope(classScope);
+        Set<Symbol> initializedVariables = new HashSet<>(initializedClassVariables);
         for (SimpleNode parameter : AstSupport.listItems(AstSupport.child(method, 2))) {
-            parameter.jjtAccept(this, new ParameterContext(methodScope));
+            parameter.jjtAccept(this, new ParameterContext(methodScope, initializedVariables));
         }
         Type returnType = AstSupport.typeOf(AstSupport.child(method, 0));
         Context methodContext = new Context(methodScope, returnType,
-                new HashSet<>(assignedClassConstants), 0, Mode.LOCAL_DECLARATIONS);
+                new HashSet<>(assignedClassConstants), initializedVariables, 0, Mode.LOCAL_DECLARATIONS);
         AstSupport.child(method, 3).jjtAccept(this, methodContext);
         boolean returns = alwaysReturns(AstSupport.child(method, 4),
                 methodContext.withMode(Mode.CHECK_METHODS));
@@ -203,19 +207,21 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
         if (data != null) throw failure("A class cannot appear in this context.");
         Scope classScope = new Scope(null);
         List<SimpleNode> declarations = AstSupport.listItems(AstSupport.child(node, 1));
-        Context registration = new Context(classScope, null, new HashSet<>(), 0, Mode.REGISTER_METHODS);
+        Context registration = new Context(classScope, null, new HashSet<>(), new HashSet<>(),
+                0, Mode.REGISTER_METHODS);
         for (SimpleNode declaration : declarations) declaration.jjtAccept(this, registration);
 
-        Context fields = new Context(classScope, null, new HashSet<>(), 0, Mode.CLASS_FIELDS);
+        Context fields = new Context(classScope, null, new HashSet<>(), new HashSet<>(), 0, Mode.CLASS_FIELDS);
         // Match the interpreter: fields become visible only after their own initializer.
         for (SimpleNode declaration : declarations) declaration.jjtAccept(this, fields);
 
         Context methods = new Context(classScope, null, new HashSet<>(fields.assignedConstants),
-                0, Mode.CHECK_METHODS);
+                new HashSet<>(fields.initializedVariables), 0, Mode.CHECK_METHODS);
         for (SimpleNode declaration : declarations) declaration.jjtAccept(this, methods);
 
         AstSupport.child(node, 2).jjtAccept(this, new Context(new Scope(classScope), null,
-                new HashSet<>(fields.assignedConstants), 0, Mode.CHECK_MAIN));
+                new HashSet<>(fields.assignedConstants), new HashSet<>(fields.initializedVariables),
+                0, Mode.CHECK_MAIN));
         return null;
     }
 
@@ -233,7 +239,9 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
     public Object visit(ASTMethode node, Object data) {
         Context context = context(data);
         if (context.mode == Mode.REGISTER_METHODS) registerMethod(node, context.scope);
-        else if (context.mode == Mode.CHECK_METHODS) checkMethod(node, context.scope, context.assignedConstants);
+        else if (context.mode == Mode.CHECK_METHODS) {
+            checkMethod(node, context.scope, context.assignedConstants, context.initializedVariables);
+        }
         return null;
     }
 
@@ -244,7 +252,10 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
         Type type = valueType(AstSupport.child(node, 0), "variable");
         SimpleNode initializer = AstSupport.child(node, 2);
         if (!(initializer instanceof ASTOmega)) requireSame(type, expressionType(initializer, context), "initializer");
-        declare(context.scope, new Symbol(AstSupport.identifier(AstSupport.child(node, 1)), Kind.VARIABLE, type, List.of()));
+        Symbol variable = new Symbol(AstSupport.identifier(AstSupport.child(node, 1)),
+                Kind.VARIABLE, type, List.of());
+        declare(context.scope, variable);
+        if (!(initializer instanceof ASTOmega)) context.initializedVariables.add(variable);
         return null;
     }
 
@@ -287,8 +298,10 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
     @Override
     public Object visit(ASTEntete node, Object data) {
         if (!(data instanceof ParameterContext context)) return null;
-        declare(context.scope, new Symbol(AstSupport.identifier(AstSupport.child(node, 1)), Kind.VARIABLE,
-                valueType(AstSupport.child(node, 0), "parameter"), List.of()));
+        Symbol parameter = new Symbol(AstSupport.identifier(AstSupport.child(node, 1)), Kind.VARIABLE,
+                valueType(AstSupport.child(node, 0), "parameter"), List.of());
+        declare(context.scope, parameter);
+        context.initializedVariables.add(parameter);
         return null;
     }
     @Override public Object visit(ASTRien node, Object data) { return Type.VOID; }
@@ -308,17 +321,25 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
 
     @Override public Object visit(ASTAffectation node, Object data) {
         Context context = context(data);
-        requireSame(targetType(AstSupport.child(node, 0), context, false), expressionType(AstSupport.child(node, 1), context), "assignment");
+        SimpleNode target = AstSupport.child(node, 0);
+        requireSame(targetType(target, context, false),
+                expressionType(AstSupport.child(node, 1), context), "assignment");
+        markInitialized(target, context);
         return Boolean.FALSE;
     }
     @Override public Object visit(ASTSomme node, Object data) {
         Context context = context(data);
-        requireSame(Type.INT, targetType(AstSupport.child(node, 0), context, true), "'+='");
+        SimpleNode target = AstSupport.child(node, 0);
+        requireSame(Type.INT, targetType(target, context, true), "'+='");
         requireSame(Type.INT, expressionType(AstSupport.child(node, 1), context), "'+='");
+        markInitialized(target, context);
         return Boolean.FALSE;
     }
     @Override public Object visit(ASTIncrement node, Object data) {
-        requireSame(Type.INT, targetType(AstSupport.child(node, 0), context(data), true), "'++'");
+        Context context = context(data);
+        SimpleNode target = AstSupport.child(node, 0);
+        requireSame(Type.INT, targetType(target, context, true), "'++'");
+        markInitialized(target, context);
         return Boolean.FALSE;
     }
     @Override public Object visit(ASTAppelI node, Object data) { checkCall(node, context(data), false); return Boolean.FALSE; }
@@ -341,32 +362,52 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
     public Object visit(ASTSi node, Object data) {
         Context context = context(data);
         requireSame(Type.BOOLEAN, expressionType(AstSupport.child(node, 0), context), "if condition");
-        Set<Symbol> before = new HashSet<>(context.assignedConstants);
-        Context thenContext = context.branch(new HashSet<>(before), context.loopDepth);
+        Set<Symbol> assignedBefore = new HashSet<>(context.assignedConstants);
+        Set<Symbol> initializedBefore = new HashSet<>(context.initializedVariables);
+        Context thenContext = context.branch(new HashSet<>(assignedBefore),
+                new HashSet<>(initializedBefore), context.loopDepth);
         boolean thenReturns = alwaysReturns(AstSupport.child(node, 1), thenContext);
         if (node.jjtGetNumChildren() == 2) {
             context.assignedConstants.retainAll(thenContext.assignedConstants);
+            context.initializedVariables.retainAll(thenContext.initializedVariables);
             return Boolean.FALSE;
         }
-        Context elseContext = context.branch(new HashSet<>(before), context.loopDepth);
+        Context elseContext = context.branch(new HashSet<>(assignedBefore),
+                new HashSet<>(initializedBefore), context.loopDepth);
         boolean elseReturns = alwaysReturns(AstSupport.child(node, 2), elseContext);
-        context.assignedConstants.clear();
-        if (thenReturns && !elseReturns) context.assignedConstants.addAll(elseContext.assignedConstants);
-        else if (!thenReturns && elseReturns) context.assignedConstants.addAll(thenContext.assignedConstants);
-        else {
-            context.assignedConstants.addAll(thenContext.assignedConstants);
-            context.assignedConstants.retainAll(elseContext.assignedConstants);
-        }
+        mergeBranchState(context.assignedConstants, thenContext.assignedConstants,
+                elseContext.assignedConstants, thenReturns, elseReturns);
+        mergeBranchState(context.initializedVariables, thenContext.initializedVariables,
+                elseContext.initializedVariables, thenReturns, elseReturns);
         return thenReturns && elseReturns;
     }
 
     @Override public Object visit(ASTTantque node, Object data) {
         Context context = context(data);
         requireSame(Type.BOOLEAN, expressionType(AstSupport.child(node, 0), context), "while condition");
-        alwaysReturns(AstSupport.child(node, 1), context.branch(new HashSet<>(context.assignedConstants), context.loopDepth + 1));
+        alwaysReturns(AstSupport.child(node, 1), context.branch(new HashSet<>(context.assignedConstants),
+                new HashSet<>(context.initializedVariables), context.loopDepth + 1));
         return Boolean.FALSE;
     }
     @Override public Object visit(ASTListexp node, Object data) { return null; }
+
+    private static void mergeBranchState(Set<Symbol> state, Set<Symbol> thenState, Set<Symbol> elseState,
+                                         boolean thenReturns, boolean elseReturns) {
+        state.clear();
+        if (thenReturns && !elseReturns) state.addAll(elseState);
+        else if (!thenReturns && elseReturns) state.addAll(thenState);
+        else {
+            state.addAll(thenState);
+            state.retainAll(elseState);
+        }
+    }
+
+    private void markInitialized(SimpleNode target, Context context) {
+        if (!(target instanceof ASTIdent)) return;
+        Symbol symbol = requireSymbol(AstSupport.identifier(target), context.scope);
+        if (symbol.kind == Kind.VARIABLE) context.initializedVariables.add(symbol);
+        else if (symbol.kind == Kind.CONSTANT) context.assignedConstants.add(symbol);
+    }
 
     @Override
     public Object visit(ASTIdent node, Object data) {
@@ -375,6 +416,9 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
         Symbol symbol = requireSymbol(AstSupport.identifier(node), context.scope);
         if (symbol.kind == Kind.ARRAY) throw failure("Array '" + symbol.name + "' must be indexed to read an element.");
         if (symbol.kind == Kind.METHOD) throw failure("Method '" + symbol.name + "' must be called.");
+        if (symbol.kind == Kind.VARIABLE && !context.initializedVariables.contains(symbol)) {
+            throw failure("Variable '" + symbol.name + "' has not been initialized.");
+        }
         return symbol.type;
     }
 
@@ -382,11 +426,14 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
         Symbol symbol = requireSymbol(AstSupport.identifier(node), target.context.scope);
         if (symbol.kind == Kind.ARRAY) throw failure("Array '" + symbol.name + "' must be indexed when assigned.");
         if (symbol.kind == Kind.METHOD) throw failure("Method '" + symbol.name + "' cannot be assigned.");
+        if (symbol.kind == Kind.VARIABLE && target.compound
+                && !target.context.initializedVariables.contains(symbol)) {
+            throw failure("Variable '" + symbol.name + "' has not been initialized.");
+        }
         if (symbol.kind == Kind.CONSTANT) {
             if (target.compound) throw failure("Constant '" + symbol.name + "' cannot be modified with this operator.");
             if (target.context.assignedConstants.contains(symbol)) throw failure("Constant '" + symbol.name + "' cannot be reassigned.");
             if (target.context.loopDepth > 0) throw failure("An uninitialized constant cannot be assigned inside a loop.");
-            target.context.assignedConstants.add(symbol);
         }
         return symbol.type;
     }
