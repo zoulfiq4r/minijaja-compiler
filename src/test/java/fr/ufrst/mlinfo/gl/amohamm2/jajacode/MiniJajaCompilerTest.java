@@ -197,4 +197,50 @@ class MiniJajaCompilerTest {
         assertThrows(MiniJajaSemanticException.class,
                 () -> new MiniJajaCompiler().compile(compoundUpdate));
     }
+
+    @Test
+    void rejectsReadsBeforeInitializationOfConstants() {
+        String uninitializedRead = """
+                class UninitializedConstant {
+                  final int limit;
+                  main { writeln(limit); }
+                }
+                """;
+        String selfAssignment = """
+                class ConstantSelfAssignment {
+                  main {
+                    final boolean ready;
+                    ready = ready;
+                  }
+                }
+                """;
+
+        assertThrows(MiniJajaSemanticException.class,
+                () -> new MiniJajaCompiler().compile(uninitializedRead));
+        assertThrows(MiniJajaSemanticException.class,
+                () -> new MiniJajaCompiler().compile(selfAssignment));
+    }
+
+    @Test
+    void acceptsConstantsInitializedAtDeclarationOrOnFirstAssignment() throws Exception {
+        String source = """
+                class InitializedConstants {
+                  final int start = 3;
+                  main {
+                    final boolean ready;
+                    int result = start;
+                    ready = true;
+                    if (ready) {
+                      result += 1;
+                    };
+                    writeln(result);
+                  }
+                }
+                """;
+
+        String output = String.valueOf(new JajaCodeInterpreter().execute(
+                new MiniJajaCompiler().compile(source)));
+
+        assertEquals("4" + System.lineSeparator(), output);
+    }
 }
