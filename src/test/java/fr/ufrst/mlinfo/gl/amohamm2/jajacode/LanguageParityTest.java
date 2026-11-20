@@ -1,0 +1,192 @@
+package fr.ufrst.mlinfo.gl.amohamm2.jajacode;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+class LanguageParityTest {
+
+    private final ResultComparisonHelper helper = new ResultComparisonHelper();
+
+    @Test
+    void variablesConstantsAndLocalShadowingMatch() {
+        String source = """
+                class ScopeAndConstants {
+                  int x = 10;
+                  final int factor = 3;
+                  boolean flag = true;
+
+                  int shadow(int x) {
+                    int bonus = 2;
+                    return x * factor + bonus;
+                  };
+
+                  main {
+                    int x = 5;
+                    final int offset;
+                    int total;
+                    offset = 4;
+                    if (flag && !(x > 10)) {
+                      total = shadow(x) + offset;
+                      writeln(total);
+                    };
+                  }
+                }
+                """;
+
+        helper.assertProgramParity(source, "21" + System.lineSeparator());
+    }
+
+    @Test
+    void arithmeticBooleanAndRelationalExpressionsMatch() {
+        helper.assertAllExpressionsMatch(List.of(
+                "0",
+                "-42",
+                "1 + 2 * 3 - 4 / 2",
+                "(1 + 2) * (3 - 4) / -3",
+                "10 > 5 == true",
+                "5 > 10 == false",
+                "!(true && false) && (false || true)",
+                "3 + 4 > 2 * 3 && !(1 == 2)"
+        ));
+
+        String program = """
+                class ExpressionsInProgram {
+                  main {
+                    int a = -6;
+                    int b = 4;
+                    boolean ok = ((-2 * a) > (b * 2)) && (12 / b == 3);
+                    int expr = a + b * 3;
+                    writeln(ok);
+                    writeln(expr);
+                  }
+                }
+                """;
+
+        helper.assertProgramParity(program,
+                "true" + System.lineSeparator() + "6" + System.lineSeparator());
+    }
+
+    @Test
+    void conditionalsNestedBranchesAndWhileLoopsMatch() {
+        String source = """
+                class ControlFlow {
+                  main {
+                    int i = 1;
+                    int evenSum = 0;
+                    int oddSum = 0;
+
+                    while (i > 0 && !(i > 6)) {
+                      if ((i / 2) * 2 == i) {
+                        evenSum += i;
+                      } else {
+                        oddSum += i;
+                      };
+                      i++;
+                    };
+
+                    writeln(evenSum);
+                    writeln(oddSum);
+                  }
+                }
+                """;
+
+        helper.assertProgramParity(source,
+                "12" + System.lineSeparator() + "9" + System.lineSeparator());
+    }
+
+    @Test
+    void methodsForwardCallsAndRecursionMatch() {
+        String source = """
+                class MethodsAndRecursion {
+                  int factorial(int n) {
+                    if (n == 0 || n == 1) {
+                      return 1;
+                    } else {
+                      return n * factorial(n - 1);
+                    };
+                  };
+
+                  void logDoubleFact(int n) {
+                    int res = computeDoubleFact(n);
+                    writeln(res);
+                  };
+
+                  int computeDoubleFact(int n) {
+                    return factorial(n) * 2;
+                  };
+
+                  main {
+                    logDoubleFact(5);
+                  }
+                }
+                """;
+
+        helper.assertProgramParity(source, "240" + System.lineSeparator());
+    }
+
+    @Test
+    void arraysLengthReadsWritesAndCompoundUpdatesMatch() {
+        String source = """
+                class ArraysParity {
+                  int numbers[4];
+                  boolean flags[2];
+
+                  int sumArray() {
+                    int idx = 0;
+                    int total = 0;
+                    while (!(idx == length(numbers))) {
+                      total += numbers[idx];
+                      idx++;
+                    };
+                    return total;
+                  };
+
+                 main {
+                    int total;
+                    int err = -1;
+                    numbers[0] = 3;
+                    numbers[1] = 7;
+                    numbers[2] = numbers[0] + numbers[1];
+                    numbers[3] = 2;
+
+                    numbers[1] += 3;
+                    numbers[3]++;
+
+                    flags[0] = length(numbers) == 4;
+                    flags[1] = numbers[2] > numbers[1];
+
+                    if (flags[0] && !flags[1]) {
+                      total = sumArray();
+                      writeln(total);
+                    } else {
+                      writeln(err);
+                    };
+                  }
+                }
+                """;
+
+        helper.assertProgramParity(source, "26" + System.lineSeparator());
+    }
+
+    @Test
+    void classFieldInitializationOrderAndMethodSideEffectsMatch() {
+        String source = """
+                class FieldOrder {
+                  int base = 4;
+                  int derived = base * 3;
+
+                  void bumpBase(int delta) {
+                    base += delta;
+                  };
+
+                  main {
+                    bumpBase(derived);
+                    writeln(base);
+                  }
+                }
+                """;
+
+        helper.assertProgramParity(source, "16" + System.lineSeparator());
+    }
+}
