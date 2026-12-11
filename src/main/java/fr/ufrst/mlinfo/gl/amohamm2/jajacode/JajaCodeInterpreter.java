@@ -47,7 +47,7 @@ public final class JajaCodeInterpreter {
             List<Object> operands = instruction.operands();
             switch (opcode) {
                 case INIT, NOP -> pc++;
-            
+
                 case MAIN -> {
                     memory.pushScope();
                     pc++;
