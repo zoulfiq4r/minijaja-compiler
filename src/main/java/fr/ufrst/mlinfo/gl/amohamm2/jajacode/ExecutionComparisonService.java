@@ -2,6 +2,7 @@ package fr.ufrst.mlinfo.gl.amohamm2.jajacode;
 
 import fr.ufrst.mlinfo.gl.amohamm2.parser.MiniJajaParser;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.SimpleNode;
+import fr.ufrst.mlinfo.gl.amohamm2.parser.TokenMgrError;
 import fr.ufrst.mlinfo.gl.amohamm2.semantics.MiniJajaSemanticChecker;
 
 import java.io.StringReader;
@@ -34,7 +35,7 @@ public final class ExecutionComparisonService {
             SimpleNode parsed = new MiniJajaParser(new StringReader(source)).parseProgram();
             MiniJajaSemanticChecker.check(parsed);
             miniJajaResult = String.valueOf(parsed.evaluate());
-        } catch (Throwable t) {
+        } catch (Exception | TokenMgrError t) {
             miniJajaError = formatThrowable(t);
         }
 
@@ -44,7 +45,7 @@ public final class ExecutionComparisonService {
         try {
             program = compiler.compile(source);
             jajaCodeResult = String.valueOf(jajaCodeInterpreter.execute(program));
-        } catch (Throwable t) {
+        } catch (Exception | TokenMgrError t) {
             jajaCodeError = formatThrowable(t);
         }
 
@@ -63,7 +64,7 @@ public final class ExecutionComparisonService {
         try {
             SimpleNode parsed = new MiniJajaParser(new StringReader(expression)).parse();
             miniJajaResult = parsed.evaluate();
-        } catch (Throwable t) {
+        } catch (Exception | TokenMgrError t) {
             miniJajaError = formatThrowable(t);
         }
 
@@ -73,7 +74,7 @@ public final class ExecutionComparisonService {
         try {
             program = compiler.compileExpression(expression);
             jajaCodeResult = jajaCodeInterpreter.execute(program);
-        } catch (Throwable t) {
+        } catch (Exception | TokenMgrError t) {
             jajaCodeError = formatThrowable(t);
         }
 
