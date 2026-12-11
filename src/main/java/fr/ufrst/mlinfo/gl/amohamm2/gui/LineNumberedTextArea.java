@@ -7,6 +7,7 @@ import javafx.scene.control.TextArea;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.Rectangle;
 import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.beans.property.ReadOnlyStringProperty;
 
@@ -20,13 +21,27 @@ public final class LineNumberedTextArea extends HBox {
 
     public LineNumberedTextArea() {
         getStyleClass().add("line-numbered-editor");
+        // The line-number VBox grows with the document. Keep the editor itself
+        // constrained to its TabPane viewport so the TextArea can scroll.
+        setMinSize(0, 0);
+        setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        Rectangle viewportClip = new Rectangle();
+        viewportClip.widthProperty().bind(widthProperty());
+        viewportClip.heightProperty().bind(heightProperty());
+        setClip(viewportClip);
+
         textArea.setStyle("-fx-font-family: monospace; -fx-font-size: 13px;");
         textArea.getStyleClass().add("code-editor");
         textArea.setPadding(new Insets(4, HORIZONTAL_PADDING, 4, HORIZONTAL_PADDING));
+        textArea.setMinHeight(0);
         textArea.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
 
         lineNumbers.setAlignment(Pos.TOP_RIGHT);
         lineNumbers.setPadding(new Insets(4, GUTTER_PADDING, 4, GUTTER_PADDING));
+        // Without a zero minimum height, the gutter's one-Label-per-line
+        // preferred height prevents the HBox from shrinking to the editor area.
+        lineNumbers.setMinHeight(0);
+        lineNumbers.setMaxHeight(Double.MAX_VALUE);
         lineNumbers.setMouseTransparent(true);
         lineNumbers.getStyleClass().add("line-number-gutter");
 
