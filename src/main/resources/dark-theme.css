@@ -41,19 +41,37 @@
 }
 
 .code-editor,
-.code-editor .content {
+.code-scroll-pane {
     -fx-background-color: #1d2128;
-    -fx-text-fill: #d8dee9;
-    -fx-highlight-fill: #264f78;
-    -fx-highlight-text-fill: #ffffff;
+}
+
+.code-editor .text {
+    -fx-fill: #d8dee9;
     -fx-font-family: "JetBrains Mono", "Consolas", monospace;
     -fx-font-size: 13px;
 }
 
-.line-number-gutter {
+.code-editor .lineno {
     -fx-background-color: #181b20;
-    -fx-border-color: #303640;
-    -fx-border-width: 0 1 0 0;
+    -fx-text-fill: #777777;
+    -fx-font-family: "JetBrains Mono", "Consolas", monospace;
+    -fx-padding: 0 8px;
+}
+
+.code-editor .keyword { -fx-fill: #c39ac7; }
+.code-editor .string { -fx-fill: #a5d6a7; }
+.code-editor .number { -fx-fill: #f8b394; }
+.code-editor .comment {
+    -fx-fill: #778899;
+    -fx-font-style: italic;
+}
+.code-editor .operator { -fx-fill: #e06c75; }
+.code-editor .annotation { -fx-fill: #d19a66; }
+
+.editor-prompt {
+    -fx-text-fill: #778899;
+    -fx-font-family: "JetBrains Mono", "Consolas", monospace;
+    -fx-font-size: 13px;
 }
 
 .tab-pane,

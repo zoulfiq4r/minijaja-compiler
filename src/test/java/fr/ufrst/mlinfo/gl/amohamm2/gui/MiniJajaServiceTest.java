@@ -25,6 +25,28 @@ public class MiniJajaServiceTest {
     }
 
     @Test
+    void saveThenLoadRoundTripsProgram(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("round-trip.mjj");
+        String program = "class RoundTrip { main { int answer = 42; writeln(answer); } }";
+        MiniJajaService service = new MiniJajaService();
+
+        service.save(file, program);
+
+        assertEquals(program, service.load(file));
+    }
+
+    @Test
+    void saveReportsAWriteFailure(@TempDir Path dir) {
+        MiniJajaService service = new MiniJajaService();
+        Path fileWithMissingParent = dir.resolve("missing-save-directory").resolve("program.mjj");
+
+        MiniJajaException error = assertThrows(MiniJajaException.class,
+                () -> service.save(fileWithMissingParent, "class Test { main { } }"));
+
+        assertTrue(error.getMessage().contains("Could not save the file"));
+    }
+
+    @Test
     void compileThenExecuteShowsResult() throws Exception {
         MiniJajaService s = new MiniJajaService();
 
