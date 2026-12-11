@@ -30,6 +30,21 @@ public class MiniJajaService {
         }
     }
 
+    public void save(Path file, String source) throws MiniJajaException {
+        if (file == null) {
+            throw new MiniJajaException("No file was selected.");
+        }
+        if (source == null) {
+            throw new MiniJajaException("There is no source to save.");
+        }
+
+        try {
+            Files.writeString(file, source);
+        } catch (IOException e) {
+            throw new MiniJajaException("Could not save the file: " + e.getMessage());
+        }
+    }
+
     public void compile(String source) throws MiniJajaException {
         compiled = null;
 

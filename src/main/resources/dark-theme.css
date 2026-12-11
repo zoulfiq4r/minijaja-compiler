@@ -1,0 +1,104 @@
+.root {
+    -fx-font-family: "Segoe UI";
+    -fx-base: #20242b;
+    -fx-background: #171a1f;
+    -fx-control-inner-background: #20242b;
+    -fx-text-fill: #d8dee9;
+}
+
+.app-root {
+    -fx-background-color: #171a1f;
+}
+
+.menu-bar,
+.tool-bar,
+.main-toolbar {
+    -fx-background-color: #20242b;
+    -fx-border-color: #303640;
+    -fx-border-width: 0 0 1 0;
+}
+
+.menu-bar .label,
+.tool-bar .label,
+.button {
+    -fx-text-fill: #d8dee9;
+}
+
+.button {
+    -fx-background-color: #2a3039;
+    -fx-border-color: #3a424e;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+    -fx-padding: 6 11;
+}
+
+.button:hover {
+    -fx-background-color: #354152;
+}
+
+.line-numbered-editor {
+    -fx-background-color: #1d2128;
+}
+
+.code-editor,
+.code-editor .content {
+    -fx-background-color: #1d2128;
+    -fx-text-fill: #d8dee9;
+    -fx-highlight-fill: #264f78;
+    -fx-highlight-text-fill: #ffffff;
+    -fx-font-family: "JetBrains Mono", "Consolas", monospace;
+    -fx-font-size: 13px;
+}
+
+.line-number-gutter {
+    -fx-background-color: #181b20;
+    -fx-border-color: #303640;
+    -fx-border-width: 0 1 0 0;
+}
+
+.tab-pane,
+.tab-header-area,
+.tab-header-background,
+.tab {
+    -fx-background-color: #20242b;
+}
+
+.tab:selected {
+    -fx-background-color: #2b333e;
+}
+
+.tab .tab-label {
+    -fx-text-fill: #b7c0cc;
+}
+
+.text-area,
+.text-area .content {
+    -fx-background-color: #20242b;
+    -fx-text-fill: #d8dee9;
+    -fx-highlight-fill: #264f78;
+    -fx-highlight-text-fill: #ffffff;
+    -fx-border-color: #303640;
+}
+
+.status-bar {
+    -fx-background-color: #20242b;
+    -fx-border-color: #303640;
+    -fx-border-width: 1 0 0 0;
+}
+
+.status-bar .label {
+    -fx-text-fill: #9da8b7;
+}
+
+.split-pane {
+    -fx-background-color: #171a1f;
+}
+
+.split-pane-divider {
+    -fx-background-color: #303640;
+}
+
+.tooltip {
+    -fx-background-color: #303640;
+    -fx-text-fill: #ffffff;
+}
