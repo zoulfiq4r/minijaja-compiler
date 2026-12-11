@@ -11,16 +11,40 @@ import java.util.Objects;
 /** Runs the same MiniJaja program or expression through both MiniJaja and JajaCode and compares outcomes. */
 public final class ExecutionComparisonService {
 
-    private final MiniJajaCompiler compiler;
-    private final JajaCodeInterpreter jajaCodeInterpreter;
+    @FunctionalInterface
+    interface ProgramCompiler {
+        JajaCodeProgram compile(String source) throws Exception;
+    }
+
+    @FunctionalInterface
+    interface ExpressionCompiler {
+        JajaCodeProgram compile(String expression) throws Exception;
+    }
+
+    @FunctionalInterface
+    interface ProgramExecutor {
+        Object execute(JajaCodeProgram program) throws Exception;
+    }
+
+    private final ProgramCompiler compiler;
+    private final ExpressionCompiler expressionCompiler;
+    private final ProgramExecutor jajaCodeExecutor;
 
     public ExecutionComparisonService() {
         this(new MiniJajaCompiler(), new JajaCodeInterpreter());
     }
 
     public ExecutionComparisonService(MiniJajaCompiler compiler, JajaCodeInterpreter jajaCodeInterpreter) {
+        this(Objects.requireNonNull(compiler, "compiler must not be null")::compile,
+                compiler::compileExpression,
+                Objects.requireNonNull(jajaCodeInterpreter, "jajaCodeInterpreter must not be null")::execute);
+    }
+
+    ExecutionComparisonService(ProgramCompiler compiler, ExpressionCompiler expressionCompiler,
+                              ProgramExecutor jajaCodeExecutor) {
         this.compiler = Objects.requireNonNull(compiler, "compiler must not be null");
-        this.jajaCodeInterpreter = Objects.requireNonNull(jajaCodeInterpreter, "jajaCodeInterpreter must not be null");
+        this.expressionCompiler = Objects.requireNonNull(expressionCompiler, "expressionCompiler must not be null");
+        this.jajaCodeExecutor = Objects.requireNonNull(jajaCodeExecutor, "jajaCodeExecutor must not be null");
     }
 
     /** Compares MiniJaja AST interpretation against JajaCode compilation and VM execution for a full class program. */
@@ -44,7 +68,7 @@ public final class ExecutionComparisonService {
         String jajaCodeError = null;
         try {
             program = compiler.compile(source);
-            jajaCodeResult = String.valueOf(jajaCodeInterpreter.execute(program));
+            jajaCodeResult = String.valueOf(jajaCodeExecutor.execute(program));
         } catch (Exception | TokenMgrError t) {
             jajaCodeError = formatThrowable(t);
         }
@@ -72,8 +96,8 @@ public final class ExecutionComparisonService {
         Object jajaCodeResult = null;
         String jajaCodeError = null;
         try {
-            program = compiler.compileExpression(expression);
-            jajaCodeResult = jajaCodeInterpreter.execute(program);
+            program = expressionCompiler.compile(expression);
+            jajaCodeResult = jajaCodeExecutor.execute(program);
         } catch (Exception | TokenMgrError t) {
             jajaCodeError = formatThrowable(t);
         }
