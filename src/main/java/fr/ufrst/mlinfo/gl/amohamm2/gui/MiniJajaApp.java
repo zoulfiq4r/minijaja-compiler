@@ -132,7 +132,8 @@ public class MiniJajaApp extends Application {
 
     private void newDocument() {
         LineNumberedTextArea editor = new LineNumberedTextArea();
-        EditorDocument document = new EditorDocument(editor, null, "Untitled-" + untitledNumber++ + ".mjj");
+        EditorDocument document = new EditorDocument(editor, null,
+                "Untitled-" + untitledNumber++ + ".mjj", new MiniJajaDocumentWorkflow(service));
         addDocument(document);
         editor.requestEditorFocus();
     }
@@ -171,7 +172,7 @@ public class MiniJajaApp extends Application {
         if (file == null) return;
         try {
             EditorDocument document = new EditorDocument(new LineNumberedTextArea(),
-                    file.toPath(), file.getName());
+                    file.toPath(), file.getName(), new MiniJajaDocumentWorkflow(service));
             document.loading = true;
             document.editor.setText(service.load(file.toPath()));
             document.loading = false;
@@ -227,41 +228,33 @@ public class MiniJajaApp extends Application {
     private void compileCurrent() {
         EditorDocument document = currentDocument().orElse(null);
         if (document == null) return;
-        document.compiledSource = null;
         setStatus("Compiling...");
         buildLog.setText("Parsing " + document.name + System.lineSeparator()
                 + "Running semantic checks..." + System.lineSeparator());
-        try {
-            service.compile(document.editor.getText());
-            document.compiledSource = document.editor.getText();
-            problems.clear();
-            buildLog.appendText("Compilation successful." + System.lineSeparator());
-            console.appendText("[compile] " + document.name + " succeeded" + System.lineSeparator());
-            setStatus("Ready");
-            bottomTabs.getSelectionModel().select(0);
-        } catch (MiniJajaException ex) {
-            problems.setText(ex.getMessage());
+        MiniJajaDocumentWorkflow.ActionResult result = document.workflow.compile(document.editor.getText());
+        if (!result.successful()) {
             buildLog.appendText("Compilation failed." + System.lineSeparator());
-            showError(ex);
+            showError(new MiniJajaException(result.text()));
+            return;
         }
+        problems.clear();
+        buildLog.appendText("Compilation successful." + System.lineSeparator());
+        console.appendText("[compile] " + document.name + " succeeded" + System.lineSeparator());
+        setStatus("Ready");
+        bottomTabs.getSelectionModel().select(0);
     }
 
     private void executeCurrent() {
         setStatus("Running...");
         EditorDocument document = currentDocument().orElse(null);
         if (document == null) return;
-        if (!document.editor.getText().equals(document.compiledSource)) {
-            showError(new MiniJajaException("Compile this document before executing it."));
-            return;
-        }
-        try {
-            // The service holds one compiled program; restore the selected tab's program first.
-            service.compile(document.compiledSource);
-            String result = service.execute();
-            console.appendText("[run]" + System.lineSeparator() + result + System.lineSeparator());
+        MiniJajaDocumentWorkflow.ActionResult result = document.workflow.execute(document.editor.getText());
+        if (result.successful()) {
+            console.appendText("[run]" + System.lineSeparator() + result.text() + System.lineSeparator());
+            bottomTabs.getSelectionModel().select(0);
             setStatus("Ready");
-        } catch (MiniJajaException ex) {
-            showError(ex);
+        } else {
+            showError(new MiniJajaException(result.text()));
         }
     }
 
@@ -269,12 +262,14 @@ public class MiniJajaApp extends Application {
         EditorDocument document = currentDocument().orElse(null);
         if (document == null) return;
         setStatus("Running JajaCode...");
-        try {
-            String result = service.runJajaCodeExpression(document.editor.getText());
-            console.appendText("[jajacode]" + System.lineSeparator() + result + System.lineSeparator());
+        MiniJajaDocumentWorkflow.ActionResult result =
+                document.workflow.runJajaCodeExpression(document.editor.getText());
+        if (result.successful()) {
+            console.appendText("[jajacode]" + System.lineSeparator() + result.text() + System.lineSeparator());
+            bottomTabs.getSelectionModel().select(0);
             setStatus("Ready");
-        } catch (MiniJajaException ex) {
-            showError(ex);
+        } else {
+            showError(new MiniJajaException(result.text()));
         }
     }
 
@@ -389,13 +384,15 @@ public class MiniJajaApp extends Application {
         private String name;
         private boolean dirty;
         private boolean loading;
-        private String compiledSource;
+        private final MiniJajaDocumentWorkflow workflow;
         private Tab tab;
 
-        private EditorDocument(LineNumberedTextArea editor, Path file, String name) {
+        private EditorDocument(LineNumberedTextArea editor, Path file, String name,
+                               MiniJajaDocumentWorkflow workflow) {
             this.editor = editor;
             this.file = file;
             this.name = name;
+            this.workflow = workflow;
         }
 
         private String displayName() {

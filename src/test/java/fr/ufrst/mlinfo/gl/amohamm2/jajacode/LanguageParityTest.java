@@ -38,6 +38,21 @@ class LanguageParityTest {
     }
 
     @Test
+    void mainLocalShadowsClassFieldInBothExecutionModes() {
+        String source = """
+                class MainScopeRegression {
+                  int value = 10;
+                  main {
+                    int value = 3;
+                    write(value);
+                  }
+                }
+                """;
+
+        helper.assertProgramParity(source, "3");
+    }
+
+    @Test
     void arithmeticBooleanAndRelationalExpressionsMatch() {
         helper.assertAllExpressionsMatch(List.of(
                 "0",

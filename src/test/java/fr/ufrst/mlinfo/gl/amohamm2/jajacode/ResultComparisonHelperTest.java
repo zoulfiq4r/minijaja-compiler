@@ -139,4 +139,20 @@ class ResultComparisonHelperTest {
                 "class Fail { main { writeln(1 / 0); } }"
         )));
     }
+
+    @Test
+    void parityAssertionFailsClearlyWhenTheVmProducesDifferentOutput() {
+        ResultComparisonHelper mismatchHelper = new ResultComparisonHelper(
+                new ExecutionComparisonService(
+                        source -> new MiniJajaCompiler().compile(source),
+                        expression -> new MiniJajaCompiler().compileExpression(expression),
+                        program -> "wrong"));
+
+        AssertionFailedError error = assertThrows(AssertionFailedError.class,
+                () -> mismatchHelper.assertProgramParity(
+                        "class Mismatch { main { int value = 4; write(value); } }"));
+
+        assertTrue(error.getMessage().contains("[MISMATCH]"));
+        assertTrue(error.getMessage().contains("MiniJaja produced <4> but JajaCode produced <wrong>"));
+    }
 }

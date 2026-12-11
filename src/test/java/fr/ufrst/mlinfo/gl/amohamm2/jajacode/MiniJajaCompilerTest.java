@@ -8,6 +8,7 @@ import java.io.StringReader;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MiniJajaCompilerTest {
 
@@ -137,10 +138,93 @@ class MiniJajaCompilerTest {
                 }
                 """;
 
-        assertThrows(MiniJajaSemanticException.class,
+        MiniJajaSemanticException readError = assertThrows(MiniJajaSemanticException.class,
                 () -> new MiniJajaCompiler().compile(readBeforeAssignment));
+        assertTrue(readError.getMessage().contains("'value'"));
         assertThrows(MiniJajaSemanticException.class,
                 () -> new MiniJajaCompiler().compile(selfAssignment));
+    }
+
+    @Test
+    void reportsTheVariableNameForReadsBeforeInitializationInEveryExpressionContext() {
+        String[][] cases = {
+                {"class ArithmeticRead { main { int value; int result = value + 1; } }", "value"},
+                {"class ConditionRead { main { int value; if (value > 0) { } else { }; } }", "value"},
+                {"class ReturnRead { int read() { int value; return value; }; main { } }", "value"},
+                {"class ArgumentRead { int identity(int value) { return value; }; main { int value; identity(value); } }", "value"},
+                {"class IndexRead { int values[2]; main { int index; write(values[index]); } }", "index"}
+        };
+
+        for (String[] testCase : cases) {
+            String source = testCase[0];
+            String identifier = testCase[1];
+            MiniJajaSemanticException error = assertThrows(MiniJajaSemanticException.class,
+                    () -> new MiniJajaCompiler().compile(source), source);
+            assertTrue(error.getMessage().contains("'" + identifier + "'"),
+                    () -> "The diagnostic should name the uninitialized variable: " + error.getMessage());
+        }
+    }
+
+    @Test
+    void acceptsAssignmentBeforeReadAndPrintsAssignedValue() throws Exception {
+        String source = "class Assigned { main { int x; x = 4; write(x); } }";
+
+        String output = String.valueOf(new JajaCodeInterpreter().execute(
+                new MiniJajaCompiler().compile(source)));
+
+        assertEquals("4", output);
+    }
+
+    @Test
+    void rejectsReadsAfterAssignmentInOnlyOneIfElseBranch() {
+        String source = """
+                class OneElseBranch {
+                  main {
+                    int value;
+                    if (true) { value = 1; } else { };
+                    write(value);
+                  }
+                }
+                """;
+
+        assertThrows(MiniJajaSemanticException.class,
+                () -> new MiniJajaCompiler().compile(source));
+    }
+
+    @Test
+    void rejectsReadAfterAssignmentOnlyInsideWhileLoop() {
+        String source = """
+                class LoopInitialization {
+                  main {
+                    int value;
+                    while (false) { value = 1; };
+                    write(value);
+                  }
+                }
+                """;
+
+        MiniJajaSemanticException error = assertThrows(MiniJajaSemanticException.class,
+                () -> new MiniJajaCompiler().compile(source));
+        assertTrue(error.getMessage().contains("'value'"));
+    }
+
+    @Test
+    void mergesInitializationFromTheOnlyIfElsePathThatContinues() throws Exception {
+        String source = """
+                class ReturningBranch {
+                  int choose(boolean stop) {
+                    int value;
+                    if (stop) { return 7; } else { value = 4; };
+                    return value;
+                  };
+                  main { int result = choose(false); write(result); }
+                }
+                """;
+
+        String output = String.valueOf(new JajaCodeInterpreter().execute(
+                new MiniJajaCompiler().compile(source)));
+
+        assertEquals("4", output);
     }
 
     @Test
