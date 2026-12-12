@@ -1,5 +1,6 @@
 package fr.ufrst.mlinfo.gl.amohamm2.gui;
 
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeInterpreter;
 import javafx.application.Application;
 import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.geometry.Insets;
@@ -12,6 +13,9 @@ import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.util.Duration;
 
 import java.io.File;
 import java.nio.file.Path;
@@ -25,11 +29,16 @@ public class MiniJajaApp extends Application {
     private final TextArea console = outputArea();
     private final TextArea problems = outputArea();
     private final TextArea buildLog = outputArea();
+    private final TextArea memoryInspector = outputArea();
+    private final TextField breakpointInstruction = new TextField();
+    private final Label breakpointList = new Label("Breakpoints: none");
     private final Label status = new Label("Ready");
     private final Label cursor = new Label("Ln 1, Col 1");
     private final Label fileType = new Label("MiniJaja");
     private final List<EditorDocument> documents = new ArrayList<>();
     private Stage stage;
+    private Timeline debugTimeline;
+    private String displayedDebugOutput = "";
     private int untitledNumber = 1;
 
     @Override
@@ -38,21 +47,28 @@ public class MiniJajaApp extends Application {
         console.setId("console-output");
         problems.setId("problems-output");
         buildLog.setId("build-log-output");
+        memoryInspector.setId("memory-output");
         bottomTabs.setId("bottom-panel");
         BorderPane root = new BorderPane();
         root.getStyleClass().add("app-root");
-        root.setTop(new VBox(createMenuBar(), createToolbar()));
+        root.setTop(new VBox(createMenuBar(), createToolbar(), createDebugToolbar()));
 
         editorTabs.getStyleClass().add("editor-tabs");
         editorTabs.getSelectionModel().selectedItemProperty().addListener(
-                (observable, oldTab, newTab) -> updateStatusForCurrentDocument());
+                (observable, oldTab, newTab) -> {
+                    stopDebugTimeline();
+                    updateStatusForCurrentDocument();
+                    updateBreakpointLabel();
+                    refreshMemoryView();
+                });
 
         bottomTabs.getStyleClass().add("bottom-tabs");
         bottomTabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         bottomTabs.getTabs().addAll(
                 panelTab("Console", console),
                 panelTab("Problems", problems),
-                panelTab("Build Log", buildLog));
+                panelTab("Build Log", buildLog),
+                panelTab("Memory", memoryInspector));
         bottomTabs.setPrefHeight(170);
 
         SplitPane center = new SplitPane(editorTabs, bottomTabs);
@@ -71,6 +87,112 @@ public class MiniJajaApp extends Application {
         });
         newDocument();
         primaryStage.show();
+    }
+
+    private void startDebug() {
+        stopDebugTimeline();
+        EditorDocument document = currentDocument().orElse(null);
+        if (document == null) return;
+        displayedDebugOutput = "";
+        renderDebugResult(document.workflow.startDebug(document.editor.getText()));
+    }
+
+    private void stepDebug() {
+        stopDebugTimeline();
+        EditorDocument document = currentDocument().orElse(null);
+        if (document == null) return;
+        renderDebugResult(document.workflow.stepDebug(document.editor.getText()));
+    }
+
+    private void continueDebug() {
+        EditorDocument document = currentDocument().orElse(null);
+        if (document == null) return;
+        MiniJajaDocumentWorkflow.DebugActionResult result =
+                document.workflow.continueDebug(document.editor.getText());
+        renderDebugResult(result);
+        if (!result.successful() || !result.running()) return;
+
+        stopDebugTimeline();
+        debugTimeline = new Timeline(new KeyFrame(Duration.millis(20), event -> {
+            MiniJajaDocumentWorkflow.DebugActionResult next =
+                    document.workflow.advanceDebug(document.editor.getText());
+            renderDebugResult(next);
+            if (!next.running()) stopDebugTimeline();
+        }));
+        debugTimeline.setCycleCount(Timeline.INDEFINITE);
+        debugTimeline.play();
+    }
+
+    private void stopDebug() {
+        stopDebugTimeline();
+        EditorDocument document = currentDocument().orElse(null);
+        if (document == null) return;
+        renderDebugResult(document.workflow.stopDebug(document.editor.getText()));
+    }
+
+    private void toggleBreakpoint() {
+        EditorDocument document = currentDocument().orElse(null);
+        if (document == null) return;
+        try {
+            int instruction = Integer.parseInt(breakpointInstruction.getText().trim());
+            boolean added = document.workflow.toggleBreakpoint(instruction);
+            updateBreakpointLabel();
+            setStatus((added ? "Added" : "Removed") + " breakpoint at instruction " + instruction);
+        } catch (NumberFormatException exception) {
+            showError(new MiniJajaException("Enter a one-based JajaCode instruction number."));
+        } catch (IllegalArgumentException exception) {
+            showError(new MiniJajaException(exception.getMessage()));
+        }
+    }
+
+    private void renderDebugResult(MiniJajaDocumentWorkflow.DebugActionResult result) {
+        JajaCodeInterpreter.DebugSnapshot snapshot = result.snapshot();
+        if (snapshot != null) {
+            appendDebugOutput(snapshot.output());
+            String current = snapshot.completed() ? "program complete"
+                    : "#" + snapshot.instructionNumber() + " " + snapshot.instruction();
+            memoryInspector.setText("Debugger: " + result.text() + System.lineSeparator()
+                    + "Current JajaCode instruction: " + current
+                    + System.lineSeparator()
+                    + "Operand stack (top first): " + snapshot.operandStack()
+                    + System.lineSeparator()
+                    + "Program output:" + System.lineSeparator() + snapshot.output()
+                    + System.lineSeparator()
+                    + snapshot.memory().toDisplayString());
+        }
+        if (!result.successful()) {
+            showError(new MiniJajaException(result.text()));
+        } else {
+            setStatus(result.text());
+            if (snapshot != null) bottomTabs.getSelectionModel().select(3);
+        }
+    }
+
+    private void appendDebugOutput(String output) {
+        if (output.startsWith(displayedDebugOutput) && output.length() > displayedDebugOutput.length()) {
+            console.appendText(output.substring(displayedDebugOutput.length()));
+        }
+        displayedDebugOutput = output;
+    }
+
+    private void refreshMemoryView() {
+        currentDocument().map(document -> document.workflow.lastMemorySnapshot())
+                .ifPresentOrElse(snapshot -> memoryInspector.setText(snapshot.toDisplayString()),
+                        memoryInspector::clear);
+    }
+
+    private void updateBreakpointLabel() {
+        currentDocument().ifPresentOrElse(
+                document -> breakpointList.setText(document.workflow.breakpoints().isEmpty()
+                        ? "Breakpoints: none" : "Breakpoints: " + document.workflow.breakpoints()),
+                () -> breakpointList.setText("Breakpoints: none"));
+    }
+
+    private void stopDebugTimeline() {
+        if (debugTimeline != null) {
+            debugTimeline.stop();
+            debugTimeline = null;
+        }
     }
 
     private MenuBar createMenuBar() {
@@ -94,6 +216,12 @@ public class MiniJajaApp extends Application {
                 menuItem("Run Compiled Program", "F5", this::runCompiledProgram),
                 menuItem("Show JajaCode", "Ctrl+F5", this::showJajaCode),
                 menuItem("Evaluate Expression", "Shift+F5", this::evaluateExpression));
+        run.getItems().addAll(
+                new SeparatorMenuItem(),
+                menuItem("Start Debug", "F7", this::startDebug),
+                menuItem("Step", "F8", this::stepDebug),
+                menuItem("Continue", "F9", this::continueDebug),
+                menuItem("Stop Debug", "Shift+F9", this::stopDebug));
 
         Menu view = new Menu("View");
         CheckMenuItem showBottom = new CheckMenuItem("Show bottom panel");
@@ -126,6 +254,23 @@ public class MiniJajaApp extends Application {
         Separator separator = new Separator();
         ToolBar toolbar = new ToolBar(newButton, openButton, saveButton, separator,
                 compileButton, runButton, showJajaCodeButton, expressionButton);
+        toolbar.getStyleClass().add("main-toolbar");
+        return toolbar;
+    }
+
+    private ToolBar createDebugToolbar() {
+        Button debugButton = toolbarButton("Debug", "Start a JajaCode debug session.", this::startDebug);
+        Button stepButton = toolbarButton("Step", "Execute one JajaCode instruction.", this::stepDebug);
+        Button continueButton = toolbarButton("Continue",
+                "Continue execution until a breakpoint or program completion.", this::continueDebug);
+        Button stopDebugButton = toolbarButton("Stop", "Stop the current debug session.", this::stopDebug);
+        breakpointInstruction.setPromptText("Instruction #");
+        breakpointInstruction.setPrefColumnCount(9);
+        breakpointInstruction.setId("breakpoint-instruction");
+        Button toggleBreakpointButton = toolbarButton("Toggle Breakpoint",
+                "Add or remove a breakpoint at a one-based JajaCode instruction.", this::toggleBreakpoint);
+        ToolBar toolbar = new ToolBar(debugButton, stepButton, continueButton, stopDebugButton,
+                breakpointInstruction, toggleBreakpointButton, breakpointList);
         toolbar.getStyleClass().add("main-toolbar");
         return toolbar;
     }
@@ -165,8 +310,11 @@ public class MiniJajaApp extends Application {
         document.editor.textProperty().addListener((observable, oldText, newText) -> {
             if (!document.loading) {
                 document.dirty = true;
+                stopDebugTimeline();
                 document.workflow.invalidateCompiledProgram();
+                memoryInspector.clear();
                 updateTabTitle(document);
+                updateBreakpointLabel();
             }
         });
         editorTabs.getTabs().add(tab);
@@ -239,10 +387,13 @@ public class MiniJajaApp extends Application {
     private void compileCurrent() {
         EditorDocument document = currentDocument().orElse(null);
         if (document == null) return;
+        stopDebugTimeline();
         setStatus("Compiling...");
         buildLog.setText("Parsing " + document.name + System.lineSeparator()
                 + "Running semantic checks..." + System.lineSeparator());
         MiniJajaDocumentWorkflow.ActionResult result = document.workflow.compile(document.editor.getText());
+        memoryInspector.clear();
+        updateBreakpointLabel();
         if (!result.successful()) {
             buildLog.appendText("Compilation failed." + System.lineSeparator());
             showError(new MiniJajaException(result.text()));
@@ -263,6 +414,7 @@ public class MiniJajaApp extends Application {
                 document.workflow.executeCompiledProgram(document.editor.getText());
         if (result.successful()) {
             console.appendText("[run]" + System.lineSeparator() + result.text() + System.lineSeparator());
+            refreshMemoryView();
             bottomTabs.getSelectionModel().select(0);
             setStatus("Ready");
         } else {
