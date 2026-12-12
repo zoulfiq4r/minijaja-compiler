@@ -1,5 +1,6 @@
 package fr.ufrst.mlinfo.gl.amohamm2.gui;
 
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeProgram;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,27 +19,51 @@ public class MiniJajaServiceTest {
     }
 
     @Test
-    void compileThenExecuteShowsResult() throws Exception {
-        MiniJajaService s = new MiniJajaService();
-
-        s.compile("class Test { main { int result = 5 + 2; write(result); } }");
-
-        assertEquals("7", s.execute());
+    void saveWritesFileContent(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("prog.mjj");
+        new MiniJajaService().save(file, "class Test { main { } }");
+        assertEquals("class Test { main { } }", Files.readString(file));
     }
 
     @Test
-    void executeWithoutProgramGivesError() {
-        assertThrows(
-            MiniJajaException.class,
-            () -> new MiniJajaService().execute()
-        );
+    void saveThenLoadRoundTripsProgram(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("round-trip.mjj");
+        String program = "class RoundTrip { main { int answer = 42; writeln(answer); } }";
+        MiniJajaService service = new MiniJajaService();
+
+        service.save(file, program);
+
+        assertEquals(program, service.load(file));
+    }
+
+    @Test
+    void saveReportsAWriteFailure(@TempDir Path dir) {
+        MiniJajaService service = new MiniJajaService();
+        Path fileWithMissingParent = dir.resolve("missing-save-directory").resolve("program.mjj");
+
+        MiniJajaException error = assertThrows(MiniJajaException.class,
+                () -> service.save(fileWithMissingParent, "class Test { main { } }"));
+
+        assertTrue(error.getMessage().contains("Could not save the file"));
+    }
+
+    @Test
+    void compileThenExecuteShowsResult() throws Exception {
+        MiniJajaService service = new MiniJajaService();
+
+        JajaCodeProgram program = service.compileProgram(
+                "class Test { main { int result = 5 + 2; write(result); } }");
+
+        assertEquals(JajaCodeProgram.Kind.PROGRAM, program.kind());
+        assertEquals("7", service.executeCompiledProgram(program));
+        assertTrue(service.inspectJajaCode(program).contains("Generated JajaCode:"));
     }
 
     @Test
     void invalidSyntaxGivesError() {
         assertThrows(
             MiniJajaException.class,
-            () -> new MiniJajaService().compile("class Test { main { write(5 +); } }")
+            () -> new MiniJajaService().compileProgram("class Test { main { write(5 +); } }")
         );
     }
 
@@ -46,7 +71,7 @@ public class MiniJajaServiceTest {
     void compileRejectsUndeclaredVariables() {
         MiniJajaException error = assertThrows(
             MiniJajaException.class,
-            () -> new MiniJajaService().compile("class Test { main { write(missing); } }")
+            () -> new MiniJajaService().compileProgram("class Test { main { write(missing); } }")
         );
 
         assertTrue(error.getMessage().startsWith("Semantic error:"));
@@ -57,7 +82,7 @@ public class MiniJajaServiceTest {
     void compileRejectsTypeMismatches() {
         MiniJajaException error = assertThrows(
             MiniJajaException.class,
-            () -> new MiniJajaService().compile("class Test { main { int value = true; } }")
+            () -> new MiniJajaService().compileProgram("class Test { main { int value = true; } }")
         );
 
         assertTrue(error.getMessage().startsWith("Semantic error:"));
@@ -67,12 +92,12 @@ public class MiniJajaServiceTest {
     void compileRejectsInvalidMethodCallsAndMissingReturns() {
         MiniJajaException badArgument = assertThrows(
             MiniJajaException.class,
-            () -> new MiniJajaService().compile(
+            () -> new MiniJajaService().compileProgram(
                 "class Test { int identity(int value) { return value; }; main { identity(true); } }")
         );
         MiniJajaException missingReturn = assertThrows(
             MiniJajaException.class,
-            () -> new MiniJajaService().compile(
+            () -> new MiniJajaService().compileProgram(
                 "class Test { int value() { int local = 1; }; main { } }")
         );
 
@@ -84,18 +109,19 @@ public class MiniJajaServiceTest {
     void compileRejectsWritingAWholeArrayButAllowsAnElement() throws Exception {
         MiniJajaException error = assertThrows(
             MiniJajaException.class,
-            () -> new MiniJajaService().compile("class Test { int values[2]; main { write(values); } }")
+            () -> new MiniJajaService().compileProgram("class Test { int values[2]; main { write(values); } }")
         );
         assertTrue(error.getMessage().contains("must be indexed"));
 
         MiniJajaService service = new MiniJajaService();
-        service.compile("class Test { int values[1]; main { values[0] = 9; write(values[0]); } }");
-        assertEquals("9", service.execute());
+        JajaCodeProgram program = service.compileProgram(
+                "class Test { int values[1]; main { values[0] = 9; write(values[0]); } }");
+        assertEquals("9", service.executeCompiledProgram(program));
     }
 
     @Test
     void runsArithmeticExpressionThroughJajaCodeAndShowsInstructions() throws Exception {
-        String result = new MiniJajaService().runJajaCodeExpression("2 + 3 * 4");
+        String result = new MiniJajaService().evaluateExpression("2 + 3 * 4");
 
         assertTrue(result.contains("4 mul;"));
         assertTrue(result.contains("5 add;"));
@@ -106,9 +132,32 @@ public class MiniJajaServiceTest {
     void reportsJajaCodeExpressionErrors() {
         MiniJajaException error = assertThrows(
                 MiniJajaException.class,
-                () -> new MiniJajaService().runJajaCodeExpression("1 / 0")
+                () -> new MiniJajaService().evaluateExpression("1 / 0")
         );
 
         assertTrue(error.getMessage().contains("Division by zero"));
+    }
+
+    @Test
+    void reportsWhenAFullProgramIsPassedToExpressionEvaluation() {
+        MiniJajaException error = assertThrows(
+                MiniJajaException.class,
+                () -> new MiniJajaService().evaluateExpression(
+                        "class Test { main { write(1); } }")
+        );
+
+        assertTrue(error.getMessage().contains("not a full MiniJaja program"));
+        assertTrue(error.getMessage().contains("Use Compile"));
+    }
+
+    @Test
+    void reportsWhenAnExpressionIsPassedToFullProgramCompilation() {
+        MiniJajaException error = assertThrows(
+                MiniJajaException.class,
+                () -> new MiniJajaService().compileProgram("2 + 3")
+        );
+
+        assertTrue(error.getMessage().contains("class-wrapped MiniJaja program"));
+        assertTrue(error.getMessage().contains("Evaluate Expression"));
     }
 }

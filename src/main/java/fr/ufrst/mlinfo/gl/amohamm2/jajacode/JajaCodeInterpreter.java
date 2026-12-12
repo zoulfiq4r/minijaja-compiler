@@ -1,5 +1,6 @@
 package fr.ufrst.mlinfo.gl.amohamm2.jajacode;
 
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeInstruction.Opcode;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Nature;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Type;
@@ -46,6 +47,11 @@ public final class JajaCodeInterpreter {
             List<Object> operands = instruction.operands();
             switch (opcode) {
                 case INIT, NOP -> pc++;
+
+                case MAIN -> {
+                    memory.pushScope();
+                    pc++;
+                }
                 case PUSH -> {
                     stack.push(instruction.operand());
                     pc++;

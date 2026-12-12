@@ -110,7 +110,7 @@ public record JajaCodeInstruction(Opcode opcode, Object operand) {
     }
 
     public enum Opcode {
-        INIT("init"), SWAP("swap"), NEW("new"), NEWARRAY("newarray"),
+       INIT("init"), MAIN("main"), SWAP("swap"), NEW("new"), NEWARRAY("newarray"),
         INVOKE("invoke"), RETURN("return"), WRITE("write"), WRITELN("writeln"),
         PUSH("push"), POP("pop"), LOAD("load"), ALOAD("aload"), STORE("store"),
         ASTORE("astore"), GOTO("goto"), IF("if"), INC("inc"), AINC("ainc"),
