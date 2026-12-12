@@ -35,6 +35,10 @@ public class MiniJajaApp extends Application {
     @Override
     public void start(Stage primaryStage) {
         stage = primaryStage;
+        console.setId("console-output");
+        problems.setId("problems-output");
+        buildLog.setId("build-log-output");
+        bottomTabs.setId("bottom-panel");
         BorderPane root = new BorderPane();
         root.getStyleClass().add("app-root");
         root.setTop(new VBox(createMenuBar(), createToolbar()));

@@ -1,5 +1,20 @@
 # Groupe 3
 
+## Automated tests
+
+Run the complete test suite and generate the JaCoCo report with:
+
+```sh
+mvn -s /root/.m2/settings.xml test -Pcoverage
+```
+
+Surefire configures TestFX to use the Glass Monocle headless platform and software
+rendering, so JavaFX GUI tests can run in Linux containers and CI without an X
+server. It sets `testfx.robot=glass`, `testfx.headless=true`,
+`glass.platform=Monocle`, `monocle.platform=Headless`, `prism.order=sw`, and
+`java.awt.headless=true`. The same Maven command is used by the GitLab coverage
+job. To run only the workbench tests, select `MiniJajaCucumberSuite` and
+`MiniJajaAppTestFX` with Surefire's `-Dtest` option.
 
 
 ## Getting started
