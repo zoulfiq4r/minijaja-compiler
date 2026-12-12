@@ -23,9 +23,6 @@ class MiniJajaAppTestFX {
 
     @Test
     void toolbarCompilesRunsAndShowsGeneratedCode(FxRobot robot) {
-        robot.clickOn(".code-editor").write(
-                "class UiRun { main { int answer = 6 * 7; write(answer); } }");
-
         robot.clickOn("Compile");
         robot.clickOn("Build Log");
         assertTrue(output(robot, "build-log-output").contains("Compilation successful."));
@@ -33,15 +30,29 @@ class MiniJajaAppTestFX {
         assertTrue(output(robot, "console-output").contains("[compile]"));
 
         robot.clickOn("Run Compiled Program");
-        assertTrue(output(robot, "console-output").contains("42"));
+        assertTrue(output(robot, "console-output").lines().anyMatch("Hello World!"::equals));
 
         robot.clickOn("Show JajaCode");
         assertTrue(output(robot, "console-output").contains("Generated JajaCode:"));
     }
 
     @Test
+    void clearsConsoleAndCanRunAgain(FxRobot robot) {
+        robot.clickOn("Compile");
+        robot.clickOn("Run Compiled Program");
+        assertTrue(output(robot, "console-output").lines().anyMatch("Hello World!"::equals));
+
+        robot.clickOn("Clear Console");
+        assertTrue(output(robot, "console-output").isEmpty());
+        assertTrue(output(robot, "build-log-output").contains("Compilation successful."));
+
+        robot.clickOn("Run Compiled Program");
+        assertTrue(output(robot, "console-output").lines().anyMatch("Hello World!"::equals));
+    }
+
+    @Test
     void runAndFailedCompilationReportProblems(FxRobot robot) {
-        robot.clickOn(".code-editor").write("class UiError { main { write(1 +); } }");
+        replaceEditor(robot, "class UiError { main { write(1 +); } }");
 
         robot.clickOn("Run Compiled Program");
         assertTrue(output(robot, "problems-output").contains("Compile this document"));
@@ -54,7 +65,7 @@ class MiniJajaAppTestFX {
 
     @Test
     void evaluateExpressionAndRejectFullPrograms(FxRobot robot) {
-        robot.clickOn(".code-editor").write("2 + 3 * 4");
+        replaceEditor(robot, "2 + 3 * 4");
         robot.clickOn("Evaluate Expression");
         assertTrue(output(robot, "console-output").contains("Result: 14"));
 
