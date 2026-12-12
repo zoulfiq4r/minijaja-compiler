@@ -6,6 +6,7 @@ stages:
 default:
   image: docker.io/library/maven:3.9.16-eclipse-temurin-25
   before_script:
+    - apt-get update && apt-get install -y --no-install-recommends libpango-1.0-0 libpangoxft-1.0-0 fontconfig && rm -rf /var/lib/apt/lists/*
     - chmod +x ./maven-settings.sh
     - sed -i 's/\r$//' ./maven-settings.sh
     - ./maven-settings.sh
