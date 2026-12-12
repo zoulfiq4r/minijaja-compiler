@@ -1,6 +1,5 @@
 package fr.ufrst.mlinfo.gl.amohamm2.gui;
 
-import javafx.scene.Scene;
 import javafx.scene.control.TextArea;
 import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
@@ -74,6 +73,31 @@ class MiniJajaAppTestFX {
         robot.clickOn("View");
         robot.clickOn("Show bottom panel");
         assertTrue(robot.lookup("#bottom-panel").query().isVisible());
+    }
+
+    @Test
+    void debuggerStepsAndPausesAtInstructionBreakpoint(FxRobot robot) {
+        robot.clickOn(".code-editor").write(
+                "class UiDebug { main { int answer = 6 * 7; write(answer); } }");
+        robot.clickOn("Compile");
+        robot.clickOn("#breakpoint-instruction").write("8");
+        robot.clickOn("Toggle Breakpoint");
+        robot.clickOn("Debug");
+
+        robot.clickOn("Step");
+        assertTrue(output(robot, "memory-output").contains("#2 main"));
+        robot.clickOn("Step");
+        assertTrue(output(robot, "memory-output").contains("#3 new(answer"));
+
+        robot.clickOn("Continue");
+        robot.sleep(500);
+        assertTrue(output(robot, "memory-output").contains("#8 load(answer"));
+        assertTrue(output(robot, "memory-output").contains("Paused at breakpoint 8"));
+
+        robot.clickOn("Continue");
+        robot.sleep(500);
+        assertTrue(output(robot, "console-output").contains("42"));
+        assertTrue(output(robot, "memory-output").contains("program complete"));
     }
 
     private static String output(FxRobot robot, String id) {
