@@ -1,19 +1,60 @@
 stages:
   - build
+  - test
+  - verify
+
+default:
+  image: docker.io/library/maven:3.9.16-eclipse-temurin-25
+  before_script:
+    - chmod +x ./maven-settings.sh
+    - sed -i 's/\r$//' ./maven-settings.sh
+    - ./maven-settings.sh
 
 variables:
   MAVEN_CLI_OPTS: --batch-mode --errors --fail-at-end
   MAVEN_OPTS: -Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository
 
 cache:
+  key: "$CI_COMMIT_REF_SLUG"
   paths:
     - .m2/repository/
 
 build-job:
   stage: build
-  image: docker.io/library/maven:3.9.16-eclipse-temurin-25
-  before_script:
-    - chmod +x ./maven-settings.sh
-    - ./maven-settings.sh
   script:
-    - mvn $MAVEN_CLI_OPTS clean compile
+    - mvn $MAVEN_CLI_OPTS clean package -DskipTests
+  artifacts:
+    paths:
+      - target/*.jar
+    expire_in: 1 week
+
+test-coverage-job:
+  stage: test
+  script:
+    - mvn $MAVEN_CLI_OPTS test -Pcoverage
+  artifacts:
+    when: always
+    paths:
+      - target/surefire-reports/
+      - target/artifacts/coverage/
+    expire_in: 1 week
+
+sonar-job:
+  stage: verify
+  needs:
+    - job: test-coverage-job
+      artifacts: true
+  rules:
+    - if: $SONAR_TOKEN
+  script:
+    - mvn $MAVEN_CLI_OPTS sonar:sonar -Dsonar.coverage.jacoco.xmlReportPaths=target/artifacts/coverage/jacoco.xml -Dsonar.token=$SONAR_TOKEN
+
+deploy-snapshot-job:
+  stage: verify
+  needs:
+    - job: test-coverage-job
+      artifacts: false
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $MAVEN_ENT_USERNAME && $MAVEN_ENT_PASSWORD
+  script:
+    - mvn $MAVEN_CLI_OPTS deploy -DskipTests
