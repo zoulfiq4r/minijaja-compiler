@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.HashSet;
@@ -25,8 +26,10 @@ public class Memory {
     // Main execution stack storing active memory cells
     private final Deque<Quadruplet> stack = new ArrayDeque<>();
 
-    // Tracks index boundaries for nested scopes (e.g., function blocks or local blocks)
-    private final Deque<Integer> scopeMarkers = new ArrayDeque<>();
+    // Scope ownership is tracked independently of stack order because
+    // affecterVal moves updated quadruplets to the top of the stack.
+    private final Deque<List<Quadruplet>> scopeDeclarations = new ArrayDeque<>();
+    private final List<Quadruplet> rootDeclarations = new ArrayList<>();
     private final Heap heap = new Heap();
     private final Map<String, Deque<Quadruplet>> index = new HashMap<>();
 
@@ -338,10 +341,13 @@ public class Memory {
      * Removes the topmost declaration of an identifier from the stack.
      */
     public void retirerDecl(String id) {
-        for (Quadruplet quadruplet : stack) {
+        Iterator<Quadruplet> iterator = stack.iterator();
+        while (iterator.hasNext()) {
+            Quadruplet quadruplet = iterator.next();
             if (quadruplet.getId().equals(id)) {
-                stack.remove(quadruplet);
+                iterator.remove();
                 removeFromIndex(quadruplet);
+                removeFromScopeDeclarations(quadruplet);
                 return;
             }
         }
@@ -360,37 +366,36 @@ public class Memory {
      * Enters a new scope block, marking the current stack height.
      */
     public void pushScope() {
-        scopeMarkers.push(stack.size());
+        scopeDeclarations.push(new ArrayList<>());
     }
 
     /**
      * Exits the current scope block, popping all local variables declared within it.
      */
     public void popScope() {
-        if (scopeMarkers.isEmpty()) {
+        if (scopeDeclarations.isEmpty()) {
             throw new MemoryException("Cannot pop scope: already at root scope");
         }
-        int targetSize = scopeMarkers.pop();
-        while (stack.size() > targetSize) {
-            removeQuadruplet();
+        List<Quadruplet> declarations = scopeDeclarations.pop();
+        for (Quadruplet quadruplet : declarations) {
+            removeFromStack(quadruplet);
+            removeFromIndex(quadruplet);
         }
         collectGarbage();
     }
 
     public int getScopeDepth() {
-        return scopeMarkers.size();
+        return scopeDeclarations.size();
     }
 
     /**
      * Verifies if an identifier was declared in the current local scope level.
      */
     public boolean containsInCurrentScope(String id) {
-        int boundary = scopeMarkers.isEmpty() ? 0 : scopeMarkers.peek();
-        int position = 0;
-        for (Quadruplet quadruplet : stack) {
-            if (position++ >= stack.size() - boundary) {
-                break;
-            }
+        List<Quadruplet> declarations = scopeDeclarations.isEmpty()
+                ? rootDeclarations
+                : scopeDeclarations.peek();
+        for (Quadruplet quadruplet : declarations) {
             if (quadruplet.getId().equals(id)) {
                 return true;
             }
@@ -590,7 +595,8 @@ public class Memory {
 
     public void clear() {
         stack.clear();
-        scopeMarkers.clear();
+        scopeDeclarations.clear();
+        rootDeclarations.clear();
         index.clear();
         outputLog.clear();
     }
@@ -610,17 +616,24 @@ public class Memory {
     private void pushQuadruplet(Quadruplet quadruplet) {
         stack.addFirst(quadruplet);
         index.computeIfAbsent(quadruplet.getId(), ignored -> new ArrayDeque<>()).addFirst(quadruplet);
+        if (scopeDeclarations.isEmpty()) {
+            rootDeclarations.add(quadruplet);
+        } else {
+            scopeDeclarations.peek().add(quadruplet);
+        }
     }
 
     private void moveToTop(Quadruplet quadruplet) {
-        stack.remove(quadruplet);
+        removeFromStack(quadruplet);
         removeFromIndex(quadruplet);
-        pushQuadruplet(quadruplet);
+        stack.addFirst(quadruplet);
+        index.computeIfAbsent(quadruplet.getId(), ignored -> new ArrayDeque<>()).addFirst(quadruplet);
     }
 
     private Quadruplet removeQuadruplet() {
         Quadruplet quadruplet = stack.removeFirst();
         removeFromIndex(quadruplet);
+        removeFromScopeDeclarations(quadruplet);
         return quadruplet;
     }
 
@@ -629,10 +642,44 @@ public class Memory {
         if (declarations == null) {
             return;
         }
-        declarations.removeFirstOccurrence(quadruplet);
+        Iterator<Quadruplet> iterator = declarations.iterator();
+        while (iterator.hasNext()) {
+            if (iterator.next() == quadruplet) {
+                iterator.remove();
+                break;
+            }
+        }
         if (declarations.isEmpty()) {
             index.remove(quadruplet.getId());
         }
+    }
+
+    private void removeFromStack(Quadruplet target) {
+        Iterator<Quadruplet> iterator = stack.iterator();
+        while (iterator.hasNext()) {
+            if (iterator.next() == target) {
+                iterator.remove();
+                return;
+            }
+        }
+    }
+
+    private void removeFromScopeDeclarations(Quadruplet target) {
+        if (removeByIdentity(rootDeclarations, target)) return;
+        for (List<Quadruplet> declarations : scopeDeclarations) {
+            if (removeByIdentity(declarations, target)) return;
+        }
+    }
+
+    private static boolean removeByIdentity(List<Quadruplet> declarations, Quadruplet target) {
+        Iterator<Quadruplet> iterator = declarations.iterator();
+        while (iterator.hasNext()) {
+            if (iterator.next() == target) {
+                iterator.remove();
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Frees heap blocks that are no longer referenced by active array quadruplets. */
@@ -681,6 +728,6 @@ public class Memory {
 
     @Override
     public String toString() {
-        return "Memory{" + "depth=" + scopeMarkers.size() + ", stack=" + stack + '}';
+        return "Memory{" + "depth=" + scopeDeclarations.size() + ", stack=" + stack + '}';
     }
 }
