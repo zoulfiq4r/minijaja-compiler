@@ -5,6 +5,7 @@ import javafx.application.Application;
 import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.input.KeyCode;
@@ -16,6 +17,7 @@ import javafx.stage.Stage;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.util.Duration;
+
 
 import java.io.File;
 import java.nio.file.Path;
@@ -64,8 +66,10 @@ public class MiniJajaApp extends Application {
 
         bottomTabs.getStyleClass().add("bottom-tabs");
         bottomTabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+        BorderPane consolePanel = new BorderPane(console);
+        consolePanel.setTop(new ToolBar(toolbarButton("Clear Console", console::clear)));
         bottomTabs.getTabs().addAll(
-                panelTab("Console", console),
+                panelTab("Console", consolePanel),
                 panelTab("Problems", problems),
                 panelTab("Build Log", buildLog),
                 panelTab("Memory", memoryInspector));
@@ -85,7 +89,13 @@ public class MiniJajaApp extends Application {
         primaryStage.setOnCloseRequest(event -> {
             if (!confirmCloseAll()) event.consume();
         });
-        newDocument();
+        newDocument("""
+                class HelloWorld {
+                    main {
+                        writeln("Hello World!");
+                    }
+                }
+                """);
         primaryStage.show();
     }
 
@@ -286,7 +296,12 @@ public class MiniJajaApp extends Application {
     }
 
     private void newDocument() {
+        newDocument("");
+    }
+
+    private void newDocument(String source) {
         LineNumberedTextArea editor = new LineNumberedTextArea();
+        editor.setText(source);
         EditorDocument document = new EditorDocument(editor, null,
                 "Untitled-" + untitledNumber++ + ".mjj", new MiniJajaDocumentWorkflow(service));
         addDocument(document);
@@ -524,8 +539,8 @@ public class MiniJajaApp extends Application {
         return button;
     }
 
-    private Tab panelTab(String name, TextArea area) {
-        Tab tab = new Tab(name, area);
+    private Tab panelTab(String name, Node content) {
+        Tab tab = new Tab(name, content);
         tab.setClosable(false);
         return tab;
     }
