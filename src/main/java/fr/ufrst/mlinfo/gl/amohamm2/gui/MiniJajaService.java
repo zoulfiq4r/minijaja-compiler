@@ -9,6 +9,7 @@ import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeInterpreter;
 import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeProgram;
 import fr.ufrst.mlinfo.gl.amohamm2.jajacode.MiniJajaCompiler;
 import fr.ufrst.mlinfo.gl.amohamm2.jajacode.MiniJajaExpressionCompiler;
+import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
 
 import java.io.IOException;
 import java.io.StringReader;
@@ -72,13 +73,22 @@ public class MiniJajaService {
     }
 
     public String executeCompiledProgram(JajaCodeProgram program) throws MiniJajaException {
+        return executeCompiledProgramWithSnapshot(program).output();
+    }
+
+    public ProgramExecutionResult executeCompiledProgramWithSnapshot(JajaCodeProgram program)
+            throws MiniJajaException {
         requireProgramArtifact(program, "execute");
         try {
-            return String.valueOf(new JajaCodeInterpreter().execute(program));
+            JajaCodeInterpreter.DebugSession session = new JajaCodeInterpreter().startDebug(program);
+            while (!session.isCompleted()) session.step();
+            return new ProgramExecutionResult(String.valueOf(session.result()), session.snapshot().memory());
         } catch (RuntimeException e) {
             throw new MiniJajaException("Execution failed: " + e.getMessage());
         }
     }
+
+    public record ProgramExecutionResult(String output, Memory.Snapshot memory) { }
 
     public String inspectJajaCode(JajaCodeProgram program) throws MiniJajaException {
         requireProgramArtifact(program, "inspect");

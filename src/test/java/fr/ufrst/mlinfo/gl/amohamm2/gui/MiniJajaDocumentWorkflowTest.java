@@ -5,9 +5,11 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MiniJajaDocumentWorkflowTest {
@@ -151,5 +153,90 @@ class MiniJajaDocumentWorkflowTest {
         assertFalse(execution.successful());
         assertEquals(MiniJajaDocumentWorkflow.OutputArea.PROBLEMS, execution.outputArea());
         assertTrue(execution.text().contains("Compile this document"));
+    }
+
+    @Test
+    void managesInstructionBreakpointsAndPausesWithMemoryState() {
+        MiniJajaDocumentWorkflow workflow = new MiniJajaDocumentWorkflow(new MiniJajaService());
+        String source = "class Debug { main { int answer = 6 * 7; write(answer); } }";
+
+        assertThrows(IllegalArgumentException.class, () -> workflow.toggleBreakpoint(0));
+        assertThrows(IllegalArgumentException.class, () -> workflow.toggleBreakpoint(8));
+        assertTrue(workflow.compile(source).successful());
+        assertTrue(workflow.toggleBreakpoint(8));
+        assertFalse(workflow.toggleBreakpoint(8));
+        assertTrue(workflow.breakpoints().isEmpty());
+        assertTrue(workflow.toggleBreakpoint(8));
+
+        MiniJajaDocumentWorkflow.DebugActionResult started = workflow.startDebug(source);
+        assertTrue(started.successful(), started.text());
+        assertEquals(1, started.snapshot().instructionNumber());
+        assertTrue(workflow.continueDebug(source).running());
+
+        MiniJajaDocumentWorkflow.DebugActionResult result;
+        do {
+            result = workflow.advanceDebug(source);
+        } while (result.running());
+
+        assertTrue(result.successful(), result.text());
+        assertTrue(result.pausedAtBreakpoint());
+        assertEquals(8, result.snapshot().instructionNumber());
+        assertTrue(result.snapshot().memory().stack().stream()
+                .anyMatch(value -> value.id().equals("answer") && value.value().equals("42")));
+
+        workflow.continueDebug(source);
+        do {
+            result = workflow.advanceDebug(source);
+        } while (result.running());
+        assertTrue(result.snapshot().completed());
+        assertTrue(result.snapshot().output().contains("42"));
+    }
+
+    @Test
+    void sourceChangesInvalidateAnActiveDebugSessionAndBreakpoints() {
+        MiniJajaDocumentWorkflow workflow = new MiniJajaDocumentWorkflow(new MiniJajaService());
+        String source = "class DebugState { main { int value = 1; write(value); } }";
+        MiniJajaDocumentWorkflow.ActionResult compile = workflow.compile(source);
+        assertTrue(compile.successful(), compile.text());
+        assertTrue(workflow.toggleBreakpoint(3));
+        assertTrue(workflow.startDebug(source).successful());
+
+        MiniJajaDocumentWorkflow.DebugActionResult stale =
+                workflow.stepDebug(source.replace("value = 1", "value = 2"));
+
+        assertFalse(stale.successful());
+        assertEquals(MiniJajaDocumentWorkflow.OutputArea.PROBLEMS, stale.outputArea());
+        assertTrue(stale.text().contains("Source changed"));
+        assertTrue(workflow.breakpoints().isEmpty());
+    }
+
+    @Test
+    void recompilingInvalidatesTheActiveDebugSession() {
+        MiniJajaDocumentWorkflow workflow = new MiniJajaDocumentWorkflow(new MiniJajaService());
+        String source = "class Recompile { main { int value = 1; write(value); } }";
+
+        assertTrue(workflow.compile(source).successful());
+        assertTrue(workflow.toggleBreakpoint(3));
+        assertTrue(workflow.startDebug(source).successful());
+        assertTrue(workflow.compile(source).successful());
+
+        MiniJajaDocumentWorkflow.DebugActionResult step = workflow.stepDebug(source);
+        assertFalse(step.successful());
+        assertTrue(step.text().contains("Start a debug session"));
+        assertTrue(workflow.breakpoints().isEmpty());
+    }
+
+    @Test
+    void normalExecutionPublishesAnImmutableMemorySnapshot() {
+        MiniJajaDocumentWorkflow workflow = new MiniJajaDocumentWorkflow(new MiniJajaService());
+        String source = "class Inspect { int values[2]; main { int answer = 42; values[0] = answer; write(answer); } }";
+
+        assertTrue(workflow.compile(source).successful());
+        assertTrue(workflow.executeCompiledProgram(source).successful());
+
+        assertTrue(workflow.lastMemorySnapshot().stack().stream()
+                .anyMatch(value -> value.id().equals("answer") && value.value().equals("42")));
+        assertEquals(1, workflow.lastMemorySnapshot().heap().size());
+        assertEquals(List.of("42", "null"), workflow.lastMemorySnapshot().heap().getFirst().values());
     }
 }

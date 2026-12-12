@@ -3,6 +3,7 @@ package fr.ufrst.mlinfo.gl.amohamm2.memory;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.List;
 
 /** Heap (TAS): blocks of cells addressed by an integer, used to store arrays. */
 public class Heap {
@@ -37,6 +38,16 @@ public class Heap {
         return blocks.size();
     }
 
+    /** Returns an immutable, value-only view of every allocated heap block. */
+    public List<BlockSnapshot> snapshot() {
+        return blocks.entrySet().stream()
+                .map(entry -> new BlockSnapshot(entry.getKey(),
+                        java.util.Arrays.stream(entry.getValue())
+                                .map(String::valueOf)
+                                .toList()))
+                .toList();
+    }
+
     /** Frees every block whose address is not in {@code live}; returns how many were freed. */
     public int sweep(Set<Integer> live) {
         int before = blocks.size();
@@ -64,5 +75,11 @@ public class Heap {
             throw new IndexOutOfBoundsException("Index " + index + " out of bounds for length " + cells.length);
         }
         return cells;
+    }
+
+    public record BlockSnapshot(int address, List<String> values) {
+        public BlockSnapshot {
+            values = List.copyOf(values);
+        }
     }
 }
