@@ -87,8 +87,9 @@ public class MiniJajaApp extends Application {
         Menu run = new Menu("Run");
         run.getItems().addAll(
                 menuItem("Compile", "F6", this::compileCurrent),
-                menuItem("Run MiniJaja", "F5", this::executeCurrent),
-                menuItem("Run JajaCode Expression", "Shift+F5", this::runJajaCodeExpression));
+                menuItem("Run Compiled Program", "F5", this::runCompiledProgram),
+                menuItem("Show JajaCode", "Ctrl+F5", this::showJajaCode),
+                menuItem("Evaluate Expression", "Shift+F5", this::evaluateExpression));
 
         Menu view = new Menu("View");
         CheckMenuItem showBottom = new CheckMenuItem("Show bottom panel");
@@ -110,12 +111,17 @@ public class MiniJajaApp extends Application {
         Button newButton = toolbarButton("New", this::newDocument);
         Button openButton = toolbarButton("Open", () -> openFile(stage));
         Button saveButton = toolbarButton("Save", () -> saveCurrent(stage));
-        Button compileButton = toolbarButton("Compile", this::compileCurrent);
-        Button runButton = toolbarButton("Run MiniJaja", this::executeCurrent);
-        Button expressionButton = toolbarButton("Run JajaCode", this::runJajaCodeExpression);
+        Button compileButton = toolbarButton("Compile",
+                "Compile a complete class-wrapped MiniJaja program.", this::compileCurrent);
+        Button runButton = toolbarButton("Run Compiled Program",
+                "Run this document's compiled MiniJaja program.", this::runCompiledProgram);
+        Button showJajaCodeButton = toolbarButton("Show JajaCode",
+                "Inspect the generated instructions for this document's compiled program.", this::showJajaCode);
+        Button expressionButton = toolbarButton("Evaluate Expression",
+                "Evaluate a standalone arithmetic or logical expression.", this::evaluateExpression);
         Separator separator = new Separator();
         ToolBar toolbar = new ToolBar(newButton, openButton, saveButton, separator,
-                compileButton, runButton, expressionButton);
+                compileButton, runButton, showJajaCodeButton, expressionButton);
         toolbar.getStyleClass().add("main-toolbar");
         return toolbar;
     }
@@ -155,6 +161,7 @@ public class MiniJajaApp extends Application {
         document.editor.textProperty().addListener((observable, oldText, newText) -> {
             if (!document.loading) {
                 document.dirty = true;
+                document.workflow.invalidateCompiledProgram();
                 updateTabTitle(document);
             }
         });
@@ -244,11 +251,12 @@ public class MiniJajaApp extends Application {
         bottomTabs.getSelectionModel().select(0);
     }
 
-    private void executeCurrent() {
+    private void runCompiledProgram() {
         setStatus("Running...");
         EditorDocument document = currentDocument().orElse(null);
         if (document == null) return;
-        MiniJajaDocumentWorkflow.ActionResult result = document.workflow.execute(document.editor.getText());
+        MiniJajaDocumentWorkflow.ActionResult result =
+                document.workflow.executeCompiledProgram(document.editor.getText());
         if (result.successful()) {
             console.appendText("[run]" + System.lineSeparator() + result.text() + System.lineSeparator());
             bottomTabs.getSelectionModel().select(0);
@@ -258,14 +266,29 @@ public class MiniJajaApp extends Application {
         }
     }
 
-    private void runJajaCodeExpression() {
+    private void showJajaCode() {
         EditorDocument document = currentDocument().orElse(null);
         if (document == null) return;
-        setStatus("Running JajaCode...");
         MiniJajaDocumentWorkflow.ActionResult result =
-                document.workflow.runJajaCodeExpression(document.editor.getText());
+                document.workflow.showJajaCode(document.editor.getText());
         if (result.successful()) {
-            console.appendText("[jajacode]" + System.lineSeparator() + result.text() + System.lineSeparator());
+            console.appendText(result.text() + System.lineSeparator());
+            bottomTabs.getSelectionModel().select(0);
+            setStatus("Ready");
+        } else {
+            showError(new MiniJajaException(result.text()));
+        }
+    }
+
+    private void evaluateExpression() {
+        EditorDocument document = currentDocument().orElse(null);
+        if (document == null) return;
+        setStatus("Evaluating expression...");
+        MiniJajaDocumentWorkflow.ActionResult result =
+                document.workflow.evaluateExpression(document.editor.getText());
+        if (result.successful()) {
+            console.appendText("[expression]" + System.lineSeparator()
+                    + result.text() + System.lineSeparator());
             bottomTabs.getSelectionModel().select(0);
             setStatus("Ready");
         } else {
@@ -335,9 +358,13 @@ public class MiniJajaApp extends Application {
     }
 
     private Button toolbarButton(String text, Runnable action) {
+        return toolbarButton(text, text, action);
+    }
+
+    private Button toolbarButton(String text, String tooltip, Runnable action) {
         Button button = new Button(text);
         button.setOnAction(event -> action.run());
-        button.setTooltip(new Tooltip(text));
+        button.setTooltip(new Tooltip(tooltip));
         return button;
     }
 
