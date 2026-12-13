@@ -6,6 +6,7 @@ Use JDK 25 and Maven. The Linux runner needs the Pango and font packages install
 by the [GitLab configuration](.gitlab-ci.yml). Surefire uses Monocle and
 software rendering for the JavaFX tests.
 
+
 | Suite | Command |
 | --- | --- |
 | Full suite and coverage | `mvn -B clean test -Pcoverage` |
