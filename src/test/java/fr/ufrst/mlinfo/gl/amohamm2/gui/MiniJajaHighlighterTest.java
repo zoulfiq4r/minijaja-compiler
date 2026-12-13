@@ -40,6 +40,20 @@ class MiniJajaHighlighterTest {
     }
 
     @Test
+    void editingAnOpeningDelimiterClearsDownstreamCommentState() {
+        String followingLine = "int count = 42;";
+        var originalState = MiniJajaHighlighter.highlightLine("/* open", false);
+        assertTrue(originalState.endsInsideBlockComment());
+        assertStyle(followingLine, MiniJajaHighlighter.highlightLine(followingLine, true).spans(),
+                "int", "comment");
+
+        var editedState = MiniJajaHighlighter.highlightLine("// open", false);
+        var followingStyle = MiniJajaHighlighter.highlightLine(followingLine, editedState.endsInsideBlockComment());
+        assertStyle(followingLine, followingStyle.spans(), "int", "keyword");
+        assertStyle(followingLine, followingStyle.spans(), "42", "number");
+    }
+
+    @Test
     void computesStylesForA5000LineSource() {
         String source = IntStream.range(0, 5_000)
                 .mapToObj(line -> "int value" + line + " = " + line + " + 1; // line " + line)

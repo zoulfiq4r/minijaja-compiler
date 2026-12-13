@@ -1,0 +1,4 @@
+class WrongArity {
+    int identity(int value) { return value; };
+    main { int answer = identity(); write(answer); }
+}

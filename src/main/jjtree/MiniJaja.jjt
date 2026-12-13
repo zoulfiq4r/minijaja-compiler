@@ -19,6 +19,22 @@ SKIP : {
     " " | "\t" | "\n" | "\r" | "\f"
 }
 
+SKIP : {
+    < LINE_COMMENT : "//" (~["\r", "\n"])* >
+}
+
+MORE : {
+    "/*" : IN_BLOCK_COMMENT
+}
+
+<IN_BLOCK_COMMENT> SKIP : {
+    "*/" : DEFAULT
+}
+
+<IN_BLOCK_COMMENT> MORE : {
+    < ~[] >
+}
+
 TOKEN : {
     < CLASS : "class" >
   | < MAIN : "main" >

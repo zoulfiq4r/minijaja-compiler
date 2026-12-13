@@ -42,6 +42,13 @@ public class MiniJajaWorkflowSteps {
         document.lastResult = document.workflow.executeCompiledProgram(document.source);
     }
 
+    @When("I inspect generated JajaCode for document {string}")
+    public void inspectDocument(String name) {
+        currentDocument = name;
+        Document document = document(name);
+        document.lastResult = document.workflow.showJajaCode(document.source);
+    }
+
     @When("I evaluate document {string}")
     public void evaluateDocument(String name) {
         currentDocument = name;

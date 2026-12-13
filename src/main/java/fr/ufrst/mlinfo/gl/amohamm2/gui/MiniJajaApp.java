@@ -23,8 +23,11 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiFunction;
 
 public class MiniJajaApp extends Application {
+    private final BiFunction<FileChooser, Stage, File> chooseOpenFile;
+    private final BiFunction<FileChooser, Stage, File> chooseSaveFile;
     private final MiniJajaService service = new MiniJajaService();
     private final TabPane editorTabs = new TabPane();
     private final TabPane bottomTabs = new TabPane();
@@ -43,6 +46,16 @@ public class MiniJajaApp extends Application {
     private String displayedDebugOutput = "";
     private int untitledNumber = 1;
 
+    public MiniJajaApp() {
+        this(FileChooser::showOpenDialog, FileChooser::showSaveDialog);
+    }
+
+    MiniJajaApp(BiFunction<FileChooser, Stage, File> chooseOpenFile,
+                BiFunction<FileChooser, Stage, File> chooseSaveFile) {
+        this.chooseOpenFile = chooseOpenFile;
+        this.chooseSaveFile = chooseSaveFile;
+    }
+
     @Override
     public void start(Stage primaryStage) {
         stage = primaryStage;
@@ -55,6 +68,7 @@ public class MiniJajaApp extends Application {
         root.getStyleClass().add("app-root");
         root.setTop(new VBox(createMenuBar(), createToolbar(), createDebugToolbar()));
 
+        editorTabs.setId("editor-tabs");
         editorTabs.getStyleClass().add("editor-tabs");
         editorTabs.getSelectionModel().selectedItemProperty().addListener(
                 (observable, oldTab, newTab) -> {
@@ -342,7 +356,7 @@ public class MiniJajaApp extends Application {
         chooser.setTitle("Open MiniJaja File");
         chooser.getExtensionFilters().add(
                 new FileChooser.ExtensionFilter("MiniJaja files", "*.mjj", "*.mj", "*.txt"));
-        File file = chooser.showOpenDialog(owner);
+        File file = chooseOpenFile.apply(chooser, owner);
         if (file == null) return;
         try {
             EditorDocument document = new EditorDocument(new LineNumberedTextArea(),
@@ -372,7 +386,7 @@ public class MiniJajaApp extends Application {
         chooser.setTitle("Save MiniJaja File");
         chooser.getExtensionFilters().add(
                 new FileChooser.ExtensionFilter("MiniJaja files", "*.mjj", "*.mj"));
-        File file = chooser.showSaveDialog(owner);
+        File file = chooseSaveFile.apply(chooser, owner);
         if (file == null) return;
         if (saveDocument(document, file.toPath())) {
             document.file = file.toPath();

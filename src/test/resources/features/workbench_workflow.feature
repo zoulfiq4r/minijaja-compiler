@@ -91,3 +91,28 @@ Feature: MiniJaja workbench document workflows
     When I run document "second"
     Then the last action for "second" succeeds in "CONSOLE"
     And its output contains "2"
+
+  Scenario: Inspect generated instructions after compiling a document
+    Given document "inspect" contains:
+      """
+      class Inspect { main { write("ready"); } }
+      """
+    When I inspect generated JajaCode for document "inspect"
+    Then the last action for "inspect" fails in "PROBLEMS"
+    And its output contains "Compile this document"
+    When I compile document "inspect"
+    And I inspect generated JajaCode for document "inspect"
+    Then the last action for "inspect" succeeds in "CONSOLE"
+    And its output contains "Generated JajaCode:"
+    And its output contains "push(ready)"
+
+  Scenario: A runtime failure in a valid program is routed to Problems
+    Given document "runtime" contains:
+      """
+      class RuntimeFailure { main { int answer = 42 / 0; write(answer); } }
+      """
+    When I compile document "runtime"
+    Then the last action for "runtime" succeeds in "CONSOLE"
+    When I run document "runtime"
+    Then the last action for "runtime" fails in "PROBLEMS"
+    And its output contains "Division by zero"
