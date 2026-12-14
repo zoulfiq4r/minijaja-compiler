@@ -7,14 +7,32 @@ import java.util.List;
 
 /** Heap (TAS): blocks of cells addressed by an integer, used to store arrays. */
 public class Heap {
+    public static final int DEFAULT_CAPACITY = 512;
+
     private final Map<Integer, Object[]> blocks = new TreeMap<>();
+    private final int capacity;
+    private int allocatedCells;
     private int nextAddress = 1;
+
+    public Heap() {
+        this(DEFAULT_CAPACITY);
+    }
+
+    public Heap(int capacity) {
+        if (capacity < 0) throw new IllegalArgumentException("Heap capacity cannot be negative: " + capacity);
+        this.capacity = capacity;
+    }
 
     /** Allocates a block of {@code size} empty cells and returns its address. */
     public int alloc(int size) {
         if (size < 0) throw new IllegalArgumentException("Array size cannot be negative: " + size);
+        if (size > capacity - allocatedCells) {
+            throw new IllegalStateException("Heap capacity exceeded: requested " + size + " cell(s) with "
+                    + allocatedCells + " of " + capacity + " cell(s) already allocated.");
+        }
         int address = nextAddress++;
         blocks.put(address, new Object[size]);
+        allocatedCells += size;
         return address;
     }
 
@@ -38,6 +56,14 @@ public class Heap {
         return blocks.size();
     }
 
+    public int capacity() {
+        return capacity;
+    }
+
+    public int allocatedCells() {
+        return allocatedCells;
+    }
+
     /** Returns an immutable, value-only view of every allocated heap block. */
     public List<BlockSnapshot> snapshot() {
         return blocks.entrySet().stream()
@@ -50,9 +76,17 @@ public class Heap {
 
     /** Frees every block whose address is not in {@code live}; returns how many were freed. */
     public int sweep(Set<Integer> live) {
-        int before = blocks.size();
-        blocks.keySet().removeIf(address -> !live.contains(address));
-        return before - blocks.size();
+        int reclaimedBlocks = 0;
+        var iterator = blocks.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<Integer, Object[]> entry = iterator.next();
+            if (!live.contains(entry.getKey())) {
+                allocatedCells -= entry.getValue().length;
+                iterator.remove();
+                reclaimedBlocks++;
+            }
+        }
+        return reclaimedBlocks;
     }
 
     public String dump() {

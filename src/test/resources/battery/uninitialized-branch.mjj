@@ -1,0 +1,7 @@
+class UninitializedBranch {
+    main {
+        int answer;
+        if (true) { answer = 42; };
+        write(answer);
+    }
+}

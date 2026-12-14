@@ -1,0 +1,7 @@
+id,fixture,errorType,expected,knownErrorType,knownOutcome
+SUP-01,0.mjj,MiniJajaSemanticException,,,
+SUP-02,1.mjj,,x (8) = 8\nx (11) = 11\n,,
+SUP-03,fact.mjj,,x(5040) = 5040\n,,
+SUP-04,quick_sort.mjj,,5 2 10 11 4 52 13 12 5 1 62 32 14 16 9 8 3 21 29 23  \n1 2 3 4 5 5 8 9 10 11 12 13 14 16 21 23 29 32 52 62  \n,,
+SUP-05,synonymie.mjj,,3 3 3 4 3 3 3 3 3 3  \n7 7 7 7 7 7 7 4 7 7  \n,,
+SUP-06,tas.mjj,runtime error,,,

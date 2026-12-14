@@ -1,0 +1,4 @@
+class WrongArgumentType {
+    int identity(int value) { return value; };
+    main { int answer = identity(true); write(answer); }
+}

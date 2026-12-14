@@ -1,0 +1,3 @@
+class ConstantReassignment {
+    main { final int limit = 5; limit = 6; }
+}

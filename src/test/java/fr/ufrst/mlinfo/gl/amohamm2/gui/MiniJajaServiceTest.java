@@ -12,6 +12,23 @@ import static org.junit.jupiter.api.Assertions.*;
 public class MiniJajaServiceTest {
 
     @Test
+    void reportsMissingSourceFiles(@TempDir Path directory) {
+        MiniJajaException error = assertThrows(MiniJajaException.class,
+                () -> new MiniJajaService().load(directory.resolve("missing.mjj")));
+        assertTrue(error.getMessage().contains("Could not load the file"));
+        assertTrue(error.getMessage().contains("missing.mjj"));
+    }
+
+    @Test
+    void reportsEmptyInputWithActionSpecificMessages() {
+        MiniJajaService service = new MiniJajaService();
+        assertEquals("There is no program to compile.",
+                assertThrows(MiniJajaException.class, () -> service.compileProgram(" ")).getMessage());
+        assertEquals("Enter an arithmetic or logical expression first.",
+                assertThrows(MiniJajaException.class, () -> service.evaluateExpression(" ")).getMessage());
+    }
+
+    @Test
     void loadShowsFileContent(@TempDir Path dir) throws Exception {
         Path f = dir.resolve("prog.mjj");
         Files.writeString(f, "5 + 2");

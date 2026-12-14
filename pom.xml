@@ -200,6 +200,10 @@
                         <version>0.8.15</version>
                         <configuration>
                             <outputDirectory>${project.build.directory}/artifacts/coverage</outputDirectory>
+                            <!-- JJTree/JavaCC generates this package; report authored code separately. -->
+                            <excludes>
+                                <exclude>fr/ufrst/mlinfo/gl/amohamm2/parser/**</exclude>
+                            </excludes>
                         </configuration>
                         <executions>
                             <execution>

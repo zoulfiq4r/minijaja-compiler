@@ -29,6 +29,8 @@ public class Memory {
     // Scope ownership is tracked independently of stack order because
     // affecterVal moves updated quadruplets to the top of the stack.
     private final Deque<List<Quadruplet>> scopeDeclarations = new ArrayDeque<>();
+    // Method calls have lexical class scope: they must not see the caller's locals.
+    private final Deque<Boolean> methodScopeBoundaries = new ArrayDeque<>();
     private final List<Quadruplet> rootDeclarations = new ArrayList<>();
     private final Heap heap = new Heap();
     private final Map<String, Deque<Quadruplet>> index = new HashMap<>();
@@ -234,6 +236,39 @@ public class Memory {
         heap.set(arrayAddress(array), index, value);
     }
 
+    /** Rebinds an array identifier to the same heap block as another array. */
+    public void assignArrayReference(String targetId, String sourceId) {
+        Quadruplet target = findArray(targetId);
+        Quadruplet source = findArray(sourceId);
+        if (target.getType() != source.getType()) {
+            throw new TypeMismatchException(targetId, target.getType().name(), source.getType().name());
+        }
+        target.setVal(arrayAddress(source));
+        moveToTop(target);
+        collectGarbage();
+    }
+
+    /** Assigns one identifier to another, preserving array-reference semantics. */
+    public void assignIdentifier(String targetId, String sourceId) {
+        Quadruplet target = findQuadruplet(targetId);
+        if (target == null) throw new UndeclaredVariableException(targetId);
+        Quadruplet source = findQuadruplet(sourceId);
+        if (source == null) throw new UndeclaredVariableException(sourceId);
+        if (target.getNature() == Nature.METH || source.getNature() == Nature.METH) {
+            throw new MemoryException("Methods cannot be assigned as values");
+        }
+        boolean targetIsArray = target.getNature() == Nature.TAB;
+        boolean sourceIsArray = source.getNature() == Nature.TAB;
+        if (targetIsArray || sourceIsArray) {
+            if (!targetIsArray || !sourceIsArray) {
+                throw new MemoryException("An array can only be assigned to another array");
+            }
+            assignArrayReference(targetId, sourceId);
+            return;
+        }
+        affecterVal(targetId, val(sourceId));
+    }
+
     public void writeArrayElement(String id, int index, Object value) {
         setArrayElement(id, index, value);
     }
@@ -366,7 +401,17 @@ public class Memory {
      * Enters a new scope block, marking the current stack height.
      */
     public void pushScope() {
+        pushScope(false);
+    }
+
+    /** Enters a method scope that can see class declarations but not caller locals. */
+    public void pushMethodScope() {
+        pushScope(true);
+    }
+
+    private void pushScope(boolean methodBoundary) {
         scopeDeclarations.push(new ArrayList<>());
+        methodScopeBoundaries.push(methodBoundary);
     }
 
     /**
@@ -377,6 +422,7 @@ public class Memory {
             throw new MemoryException("Cannot pop scope: already at root scope");
         }
         List<Quadruplet> declarations = scopeDeclarations.pop();
+        methodScopeBoundaries.pop();
         for (Quadruplet quadruplet : declarations) {
             removeFromStack(quadruplet);
             removeFromIndex(quadruplet);
@@ -596,6 +642,7 @@ public class Memory {
     public void clear() {
         stack.clear();
         scopeDeclarations.clear();
+        methodScopeBoundaries.clear();
         rootDeclarations.clear();
         index.clear();
         outputLog.clear();
@@ -660,7 +707,25 @@ public class Memory {
      */
     private Quadruplet findQuadruplet(String id) {
         Deque<Quadruplet> declarations = index.get(id);
-        return declarations == null ? null : declarations.peekFirst();
+        if (declarations == null) return null;
+
+        Iterator<List<Quadruplet>> scopeIterator = scopeDeclarations.iterator();
+        Iterator<Boolean> boundaryIterator = methodScopeBoundaries.iterator();
+        while (scopeIterator.hasNext()) {
+            List<Quadruplet> scope = scopeIterator.next();
+            boolean methodBoundary = boundaryIterator.next();
+            for (int index = scope.size() - 1; index >= 0; index--) {
+                Quadruplet quadruplet = scope.get(index);
+                if (quadruplet.getId().equals(id)) return quadruplet;
+            }
+            if (methodBoundary) break;
+        }
+
+        for (int index = rootDeclarations.size() - 1; index >= 0; index--) {
+            Quadruplet quadruplet = rootDeclarations.get(index);
+            if (quadruplet.getId().equals(id)) return quadruplet;
+        }
+        return null;
     }
 
     private void pushQuadruplet(Quadruplet quadruplet) {
