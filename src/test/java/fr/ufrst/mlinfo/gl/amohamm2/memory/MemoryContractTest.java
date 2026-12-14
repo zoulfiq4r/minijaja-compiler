@@ -1,5 +1,6 @@
 package fr.ufrst.mlinfo.gl.amohamm2.memory;
 
+import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.AlreadyDeclaredException;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.ConstantReassignmentException;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.MemoryException;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.TypeMismatchException;
@@ -62,6 +63,50 @@ class MemoryContractTest {
         assertTrue(memory.containsInCurrentScope("value"));
         assertThrows(MemoryException.class, memory::popScope);
         assertEquals(1, memory.size());
+    }
+
+    @Test
+    void methodScopeHidesCallerLocalsButCanReadAndUpdateClassFields() {
+        memory.declVar("value", 10);
+        memory.pushScope();
+        memory.declVar("value", 3);
+        memory.declVar("callerOnly", 4);
+
+        memory.pushMethodScope();
+        assertEquals(10, memory.getIntValue("value"));
+        assertThrows(UndeclaredVariableException.class, () -> memory.getVal("callerOnly"));
+        memory.assignVal("value", 20);
+        memory.popScope();
+
+        assertEquals(3, memory.getIntValue("value"));
+        memory.popScope();
+        assertEquals(20, memory.getIntValue("value"));
+    }
+
+    @Test
+    void declarationsRejectInvalidNamesAndMethodTypes() {
+        assertThrows(IllegalArgumentException.class, () -> memory.declVar(null, 1, Type.INT));
+        assertThrows(IllegalArgumentException.class, () -> memory.declVar(" ", 1, Type.INT));
+        assertThrows(IllegalArgumentException.class, () -> memory.declCst(null, 1, Type.INT));
+        assertThrows(IllegalArgumentException.class, () -> memory.declCst(" ", 1, Type.INT));
+        assertThrows(IllegalArgumentException.class, () -> memory.declMeth("invalid", new Object(), null));
+        assertThrows(IllegalArgumentException.class,
+                () -> memory.declMeth("invalid", new Object(), Type.OMEGA));
+    }
+
+    @Test
+    void nullableScalarTypesUseOmegaAndRejectDuplicateDeclarations() {
+        memory.declVar("unknown", null, null);
+        memory.declCst("constant", null, null);
+        assertEquals(Type.OMEGA, memory.getType("unknown"));
+        assertEquals(Type.OMEGA, memory.getType("constant"));
+
+        assertThrows(AlreadyDeclaredException.class,
+                () -> memory.declVar("unknown", 1, Type.INT));
+        assertThrows(AlreadyDeclaredException.class,
+                () -> memory.declCst("constant", 1, Type.INT));
+        assertThrows(UndeclaredVariableException.class,
+                () -> memory.affecterVal("missing", 1));
     }
 
     @Test
@@ -130,6 +175,9 @@ class MemoryContractTest {
         memory.declVar("integer", 0);
         memory.not();
         assertEquals(true, memory.pop().getVal());
+        memory.push(new Quadruplet("nonzero", 7, Nature.VAR, Type.INT));
+        memory.not();
+        assertEquals(false, memory.pop().getVal());
         memory.push(new Quadruplet("invalid", "text", Nature.VAR, Type.OMEGA));
         assertThrows(TypeMismatchException.class, memory::not);
     }

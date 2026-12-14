@@ -117,9 +117,14 @@ void Vars() #void : {} {
 }
 
 void Var() #void : {} {
-      LOOKAHEAD(TypeMeth() Ident() "[") TypeMeth() Ident() "[" Exp() "]" #Tableau(3)
+      LOOKAHEAD(TypeMeth() Ident() "[") TypeMeth() Ident() "[" Exp() "]" ArrayInitializer() #Tableau(4)
     | TypeMeth() Ident() Vexp() #Var(3)
     | <FINAL> Type() Ident() Vexp() #Cst(3)
+}
+
+void ArrayInitializer() #void : {} {
+      <ASSIGN> "[" Listexp() "]" #ArrayInit(1)
+    | Omega()
 }
 
 void Vexp() #void : {} {
@@ -138,9 +143,14 @@ void Main() #Main : {} {
 }
 
 void Entetes() #void : {} {
-      LOOKAHEAD(Entete() ",") Entete() "," Entetes() #Entetes(2)
+      LOOKAHEAD(Entete() ",") Entete() "," EntetesRest() #Entetes(2)
     | Entete() Enil() #Entetes(2)
     | Enil()
+}
+
+void EntetesRest() #void : {} {
+      LOOKAHEAD(Entete() ",") Entete() "," EntetesRest() #Entetes(2)
+    | Entete() Enil() #Entetes(2)
 }
 
 void Enil() #Enil : {} { {} }
@@ -218,11 +228,11 @@ void Retour() #Retour : {} {
 }
 
 void Ecrire() #Ecrire : {} {
-    <WRITE> "(" ( Ident1() | Chaine() ) ")"
+    <WRITE> "(" ( Chaine() | Exp() ) ")"
 }
 
 void Ecrireln() #Ecrireln : {} {
-    <WRITELN> "(" ( Ident1() | Chaine() ) ")"
+    <WRITELN> "(" ( Chaine() | Exp() ) ")"
 }
 
 void Si() #Si : {} {
@@ -235,9 +245,14 @@ void Tantque() #Tantque : {} {
 }
 
 void Listexp() #void : {} {
-      LOOKAHEAD(Exp() ",") Exp() "," Listexp() #Listexp(2)
+      LOOKAHEAD(Exp() ",") Exp() "," ListexpRest() #Listexp(2)
     | Exp() Exnil() #Listexp(2)
     | Exnil()
+}
+
+void ListexpRest() #void : {} {
+      LOOKAHEAD(Exp() ",") Exp() "," ListexpRest() #Listexp(2)
+    | Exp() Exnil() #Listexp(2)
 }
 
 void Exnil() #Exnil : {} { {} }

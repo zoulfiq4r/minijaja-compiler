@@ -51,6 +51,10 @@
     -fx-font-size: 13px;
 }
 
+.code-editor .caret {
+    -fx-stroke: #ffffff;
+}
+
 .code-editor .lineno {
     -fx-background-color: #181b20;
     -fx-text-fill: #777777;

@@ -13,3 +13,5 @@ BAT-12,uninitialized-branch.mjj,MiniJajaSemanticException,has not been initializ
 BAT-13,constant-reassignment.mjj,MiniJajaSemanticException,cannot be reassigned,,
 BAT-14,division-by-zero.mjj,ArithmeticException,Division by zero,,
 BAT-15,array-out-of-bounds.mjj,IndexOutOfBoundsException,out of bounds for length 2,,
+REG-01,array-initializer-assignment.mjj,,9,,
+REG-02,global-field-in-method.mjj,,2,,

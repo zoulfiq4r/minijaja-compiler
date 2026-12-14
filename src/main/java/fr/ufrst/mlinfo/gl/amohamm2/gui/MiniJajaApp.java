@@ -42,6 +42,7 @@ public class MiniJajaApp extends Application {
     private final Label fileType = new Label("MiniJaja");
     private final List<EditorDocument> documents = new ArrayList<>();
     private Stage stage;
+    private Scene scene;
     private Timeline debugTimeline;
     private String displayedDebugOutput = "";
     private int untitledNumber = 1;
@@ -95,9 +96,8 @@ public class MiniJajaApp extends Application {
         root.setCenter(center);
         root.setBottom(createStatusBar());
 
-        Scene scene = new Scene(root, 1100, 720);
-        String stylesheet = getClass().getResource("/dark-theme.css").toExternalForm();
-        scene.getStylesheets().add(stylesheet);
+        scene = new Scene(root, 1100, 720);
+        applyTheme(false);
         primaryStage.setTitle("MiniJaja Workbench");
         primaryStage.setScene(scene);
         primaryStage.setOnCloseRequest(event -> {
@@ -254,13 +254,29 @@ public class MiniJajaApp extends Application {
             bottomTabs.setVisible(showBottom.isSelected());
             bottomTabs.setManaged(showBottom.isSelected());
         });
-        view.getItems().add(showBottom);
+        ToggleGroup themeGroup = new ToggleGroup();
+        RadioMenuItem darkTheme = new RadioMenuItem("Dark");
+        RadioMenuItem lightTheme = new RadioMenuItem("Light");
+        darkTheme.setToggleGroup(themeGroup);
+        lightTheme.setToggleGroup(themeGroup);
+        darkTheme.setSelected(true);
+        darkTheme.setOnAction(event -> applyTheme(false));
+        lightTheme.setOnAction(event -> applyTheme(true));
+        Menu theme = new Menu("Theme");
+        theme.getItems().addAll(darkTheme, lightTheme);
+
+        view.getItems().addAll(showBottom, new SeparatorMenuItem(), theme);
 
         Menu help = new Menu("Help");
         MenuItem about = new MenuItem("About MiniJaja Workbench");
         about.setOnAction(event -> showInfo("MiniJaja Workbench", "A JavaFX environment for MiniJaja compilation."));
         help.getItems().add(about);
         return new MenuBar(file, edit, view, run, help);
+    }
+
+    private void applyTheme(boolean light) {
+        String stylesheet = light ? "/light-theme.css" : "/dark-theme.css";
+        scene.getStylesheets().setAll(getClass().getResource(stylesheet).toExternalForm());
     }
 
     private ToolBar createToolbar() {

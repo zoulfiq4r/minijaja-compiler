@@ -228,6 +228,66 @@ class MiniJajaCompilerTest {
     }
 
     @Test
+    void mergesInitializationWhenTheElseBranchReturns() throws Exception {
+        String source = """
+                class ReturningElseBranch {
+                  int choose(boolean stop) {
+                    int value;
+                    if (stop) { value = 4; } else { return 7; };
+                    return value;
+                  };
+                  main {
+                    write(choose(true));
+                    write(choose(false));
+                  }
+                }
+                """;
+
+        String output = String.valueOf(new JajaCodeInterpreter().execute(
+                new MiniJajaCompiler().compile(source)));
+
+        assertEquals("47", output);
+    }
+
+    @Test
+    void rejectsInvalidArrayAndMethodUsesDuringCompilation() {
+        String[][] cases = {
+                {"class ArrayRead { int values[1]; main { write(values); } }", "must be indexed"},
+                {"class ArrayFromScalar { int values[1]; int scalar = 2; main { values = scalar; } }",
+                        "another array"},
+                {"class ArrayFromElement { int values[1]; main { values = values[0]; } }",
+                        "another array"},
+                {"class ArrayTypeMismatch { int values[1]; boolean flags[1]; main { values = flags; } }",
+                        "array assignment"},
+                {"class LengthOnScalar { int value = 1; main { write(length(value)); } }", "requires an array"},
+                {"class IndexScalar { int value = 1; main { write(value[0]); } }", "is not an array"},
+                {"class CallVariable { int value = 1; main { value(); } }", "not a method"},
+                {"class VoidValue { void print() { }; main { int value = print(); } }", "Void method"},
+                {"class MethodAsValue { int read() { return 1; }; main { int value = read; } }",
+                        "must be called"},
+                {"class MethodAsTarget { int read() { return 1; }; main { read = 2; } }",
+                        "cannot be assigned"},
+                {"class ArrayAsTarget { int values[1]; main { values = 1; } }", "another array"},
+                {"class ReturnInMain { main { return 1; } }", "inside a method"},
+                {"class ReturnFromVoid { void stop() { return 1; }; main { } }", "Void methods"},
+                {"class EqualityMismatch { main { boolean result = 1 == true; } }", "requires two values"},
+                {"class ConstantCompound { main { final int value; value = 1; value += 1; } }",
+                        "cannot be modified"},
+                {"class ConstantLoopAssignment { main { final int value; while (true) { value = 1; }; } }",
+                        "inside a loop"},
+                {"class DuplicateField { int value = 1; int value = 2; main { } }",
+                        "declared more than once"}
+        };
+
+        for (String[] testCase : cases) {
+            MiniJajaSemanticException error = assertThrows(MiniJajaSemanticException.class,
+                    () -> new MiniJajaCompiler().compile(testCase[0]), testCase[0]);
+            assertTrue(error.getMessage().contains(testCase[1]),
+                    () -> "Unexpected diagnostic: " + error.getMessage());
+        }
+    }
+
+    @Test
     void tracksInitializationAcrossAssignmentsParametersAndBranches() throws Exception {
         String source = """
                 class Initialized {

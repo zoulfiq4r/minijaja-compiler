@@ -53,6 +53,80 @@ class LanguageParityTest {
     }
 
     @Test
+    void calledMethodsUseClassScopeInsteadOfTheCallersLocalScope() {
+        String source = """
+                class LexicalMethodScope {
+                  int value = 10;
+
+                  int readValue() {
+                    return value;
+                  };
+
+                  void setValue() {
+                    value = 20;
+                  };
+
+                  int readFromNestedCall(int value) {
+                    return readValue();
+                  };
+
+                  main {
+                    int value = 3;
+                    write(readValue());
+                    setValue();
+                    write(value);
+                    write(readFromNestedCall(4));
+                  }
+                }
+                """;
+
+        helper.assertProgramParity(source, "10320");
+    }
+
+    @Test
+    void arrayReferenceRemainsValidWhenItsSourceLocalScopeEnds() {
+        String source = """
+                class ArrayAliasAcrossMethodScope {
+                  int shared[1];
+
+                  void replaceShared() {
+                    int local[2] = [4, 5];
+                    shared = local;
+                  };
+
+                  main {
+                    replaceShared();
+                    write(length(shared));
+                    write(shared[1]);
+                  }
+                }
+                """;
+
+        helper.assertProgramParity(source, "25");
+    }
+
+    @Test
+    void methodCanPrintAndReturnAClassFieldValue() {
+        String source = """
+                class MethodOutput {
+                  int value = 1;
+
+                  int printAndRead() {
+                    write("value=");
+                    return value;
+                  };
+
+                  main {
+                    value = 7;
+                    writeln(printAndRead());
+                  }
+                }
+                """;
+
+        helper.assertProgramParity(source, "value=7" + System.lineSeparator());
+    }
+
+    @Test
     void arithmeticBooleanAndRelationalExpressionsMatch() {
         helper.assertAllExpressionsMatch(List.of(
                 "0",
