@@ -506,7 +506,7 @@ public class Memory {
         return !getBooleanValue(id);
     }
 
-   
+
     /**
      * Executes the logical AND instruction on the top two elements of the stack:
      * pops v2, pops v1, pushes (v1 && v2).
@@ -603,6 +603,56 @@ public class Memory {
 
     public List<Quadruplet> getStackSnapshot() {
         return Collections.unmodifiableList(new ArrayList<>(stack));
+    }
+
+    /** Captures the active stack, declaration scopes, and heap without exposing mutable cells. */
+    public Snapshot snapshot() {
+        List<QuadrupletSnapshot> stackView = stack.stream()
+                .map(Memory::snapshotQuadruplet)
+                .toList();
+        List<List<QuadrupletSnapshot>> declarations = new ArrayList<>();
+        for (List<Quadruplet> scope : scopeDeclarations) {
+            declarations.add(scope.stream().map(Memory::snapshotQuadruplet).toList());
+        }
+        declarations.add(rootDeclarations.stream().map(Memory::snapshotQuadruplet).toList());
+        return new Snapshot(stackView, declarations, heap.snapshot());
+    }
+
+    private static QuadrupletSnapshot snapshotQuadruplet(Quadruplet quadruplet) {
+        Object value = quadruplet.getVal();
+        String displayValue = quadruplet.getNature() == Nature.METH
+                ? "<method>" : String.valueOf(value);
+        return new QuadrupletSnapshot(quadruplet.getId(), displayValue,
+                quadruplet.getNature(), quadruplet.getType());
+    }
+
+    public record QuadrupletSnapshot(String id, String value, Nature nature, Type type) { }
+
+    /** Declaration scopes are ordered from innermost to outermost, with root declarations last. */
+    public record Snapshot(
+            List<QuadrupletSnapshot> stack,
+            List<List<QuadrupletSnapshot>> declarationStack,
+            List<Heap.BlockSnapshot> heap) {
+        public Snapshot {
+            stack = List.copyOf(stack);
+            declarationStack = declarationStack.stream().map(List::copyOf).toList();
+            heap = List.copyOf(heap);
+        }
+
+        public String toDisplayString() {
+            StringBuilder result = new StringBuilder("Memory stack (top first):\n");
+            stack.forEach(value -> result.append("  ").append(value).append('\n'));
+            result.append("Declaration stack (current scope first):\n");
+            for (int index = 0; index < declarationStack.size(); index++) {
+                result.append("  scope ").append(index + 1).append(": ")
+                        .append(declarationStack.get(index)).append('\n');
+            }
+            result.append("Heap:\n");
+            if (heap.isEmpty()) result.append("  <empty>\n");
+            heap.forEach(block -> result.append("  @").append(block.address())
+                    .append(" = ").append(block.values()).append('\n'));
+            return result.toString();
+        }
     }
 
     /**

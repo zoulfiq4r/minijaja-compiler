@@ -50,7 +50,6 @@ TOKEN : {
   | < NUMBER : (["0"-"9"])+ >
   | < IDENTIFIER : ["a"-"z", "A"-"Z", "_"] (["a"-"z", "A"-"Z", "_", "0"-"9"])* >
   | < STRING : "\"" (~["\"", "\n", "\r"])* "\"" >
-
 }
 
 // Standalone expression entry point retained for the existing interpreter API.

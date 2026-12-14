@@ -10,6 +10,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeInstruction.Opcode;
 
@@ -17,37 +18,56 @@ import static fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeInstruction.Opcode;
 public final class JajaCodeInterpreter {
 
     public Object execute(JajaCodeProgram program) {
-        Execution execution = run(program);
-        if (program.kind() == JajaCodeProgram.Kind.PROGRAM) {
-            if (!execution.stack.isEmpty()) {
-                throw new IllegalStateException("A complete JajaCode program left values on the operand stack");
-            }
-            return execution.output;
-        }
-        if (execution.stack.size() != 1) {
-            throw new IllegalStateException("JajaCode must leave exactly one result on the stack; found "
-                    + execution.stack.size());
-        }
-        return execution.stack.pop();
+        DebugSession session = startDebug(program);
+        while (!session.isCompleted()) session.step();
+        return session.result();
     }
 
-    private Execution run(JajaCodeProgram program) {
-        Memory memory = new Memory();
-        StringBuilder output = new StringBuilder();
-        Deque<Object> stack = new ArrayDeque<>();
-        Deque<CallFrame> calls = new ArrayDeque<>();
-        Map<String, MethodEntry> methods = new HashMap<>();
-        List<JajaCodeInstruction> instructions = program.instructions();
+    public DebugSession startDebug(JajaCodeProgram program) {
+        return new DebugSession(program);
+    }
 
-        int pc = 0;
-        execution:
-        while (pc < instructions.size()) {
+    /** Mutable execution state that can be advanced one JajaCode instruction at a time. */
+    public final class DebugSession {
+        private final JajaCodeProgram program;
+        private final Memory memory = new Memory();
+        private final StringBuilder output = new StringBuilder();
+        private final Deque<Object> stack = new ArrayDeque<>();
+        private final Deque<CallFrame> calls = new ArrayDeque<>();
+        private final Map<String, MethodEntry> methods = new HashMap<>();
+        private final List<JajaCodeInstruction> instructions;
+        private int pc;
+        private boolean completed;
+
+        private DebugSession(JajaCodeProgram program) {
+            this.program = Objects.requireNonNull(program, "program");
+            instructions = program.instructions();
+            completed = instructions.isEmpty();
+        }
+
+        public boolean isCompleted() {
+            return completed;
+        }
+
+        /** Returns the next instruction address, one-based, or the end position. */
+        public int nextInstructionNumber() {
+            return pc + 1;
+        }
+
+        public DebugSnapshot snapshot() {
+            JajaCodeInstruction next = pc < instructions.size() ? instructions.get(pc) : null;
+            return new DebugSnapshot(pc + 1, next, completed,
+                    stack.stream().map(String::valueOf).toList(), output.toString(), memory.snapshot());
+        }
+
+        public DebugSnapshot step() {
+            if (completed) return snapshot();
+
             JajaCodeInstruction instruction = instructions.get(pc);
             Opcode opcode = instruction.opcode();
             List<Object> operands = instruction.operands();
             switch (opcode) {
                 case INIT, NOP -> pc++;
-
                 case MAIN -> {
                     memory.pushScope();
                     pc++;
@@ -159,11 +179,39 @@ public final class JajaCodeInterpreter {
                 case OR -> { binaryBoolean(stack, opcode, (left, right) -> left || right); pc++; }
                 case JCSTOP -> {
                     if (!calls.isEmpty()) throw new IllegalStateException("JajaCode stopped while a method was active");
-                    break execution;
+                    completed = true;
                 }
             }
+            if (pc >= instructions.size()) completed = true;
+            return snapshot();
         }
-        return new Execution(stack, output.toString());
+
+        public Object result() {
+            if (!completed) throw new IllegalStateException("JajaCode execution has not completed");
+            if (program.kind() == JajaCodeProgram.Kind.PROGRAM) {
+                if (!stack.isEmpty()) {
+                    throw new IllegalStateException("A complete JajaCode program left values on the operand stack");
+                }
+                return output.toString();
+            }
+            if (stack.size() != 1) {
+                throw new IllegalStateException("JajaCode must leave exactly one result on the stack; found "
+                        + stack.size());
+            }
+            return stack.peek();
+        }
+    }
+
+    public record DebugSnapshot(
+            int instructionNumber,
+            JajaCodeInstruction instruction,
+            boolean completed,
+            List<String> operandStack,
+            String output,
+            Memory.Snapshot memory) {
+        public DebugSnapshot {
+            operandStack = List.copyOf(operandStack);
+        }
     }
 
     private static void declare(Memory memory, Map<String, MethodEntry> methods, List<Object> operands) {
@@ -241,7 +289,6 @@ public final class JajaCodeInterpreter {
 
     private record MethodEntry(int address, Type returnType) { }
     private record CallFrame(int returnPc, Type returnType) { }
-    private record Execution(Deque<Object> stack, String output) { }
     @FunctionalInterface private interface IntOperation { Object apply(int left, int right); }
     @FunctionalInterface private interface BoolOperation { boolean apply(boolean left, boolean right); }
 }

@@ -452,5 +452,4 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     }
 
     @Override public Object visit(ASTChaine node, Object data) { return node.jjtGetValue(); }
-
 }
