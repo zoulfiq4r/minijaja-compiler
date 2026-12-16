@@ -1,6 +1,7 @@
 package fr.ufrst.mlinfo.gl.amohamm2.gui;
 
 import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeProgram;
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.MiniJajaExpressionCompiler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -10,6 +11,58 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.*;
 
 public class MiniJajaServiceTest {
+
+    @Test
+    void compilesAProgramAfterLeadingLineAndBlockComments() throws Exception {
+        MiniJajaService service = new MiniJajaService();
+        var program = service.compileProgram("""
+
+                // Source header
+                /* Explanation */
+                class Example { main { write("ready"); } }
+                """);
+        assertEquals("ready", service.executeCompiledProgram(program));
+    }
+
+    @Test
+    void separatesBlankInputMalformedProgramsAndMalformedExpressions() {
+        MiniJajaService service = new MiniJajaService();
+        assertTrue(assertThrows(MiniJajaException.class, () -> service.compileProgram(null))
+                .getMessage().contains("no program"));
+        assertTrue(assertThrows(MiniJajaException.class, () -> service.evaluateExpression(null))
+                .getMessage().contains("Enter an arithmetic"));
+        assertTrue(assertThrows(MiniJajaException.class, () -> service.compileProgram("class"))
+                .getMessage().startsWith("Syntax error:"));
+        assertTrue(assertThrows(MiniJajaException.class, () -> service.evaluateExpression("classroom"))
+                .getMessage().startsWith("JajaCode execution failed:"));
+        assertTrue(assertThrows(MiniJajaException.class, () -> service.evaluateExpression("1 /* open"))
+                .getMessage().startsWith("Expression syntax error:"));
+        assertTrue(assertThrows(MiniJajaException.class, () -> service.evaluateExpression("// only a comment"))
+                .getMessage().startsWith("Expression syntax error:"));
+    }
+
+    @Test
+    void requiresACompiledProgramForInspectionAndExecution() throws Exception {
+        MiniJajaService service = new MiniJajaService();
+        var expression = new MiniJajaExpressionCompiler().compile("1 + 2");
+        assertTrue(assertThrows(MiniJajaException.class, () -> service.inspectJajaCode(null))
+                .getMessage().contains("before you inspect"));
+        assertTrue(assertThrows(MiniJajaException.class, () -> service.inspectJajaCode(expression))
+                .getMessage().contains("can be inspected"));
+        assertTrue(assertThrows(MiniJajaException.class, () -> service.executeCompiledProgram(expression))
+                .getMessage().contains("can be run"));
+    }
+
+    @Test
+    void rejectsMissingSaveArgumentsWithoutTruncatingTheFile(@TempDir Path directory) throws Exception {
+        MiniJajaService service = new MiniJajaService();
+        Path file = Files.writeString(directory.resolve("saved.mjj"), "saved source");
+        assertEquals("No file was selected.",
+                assertThrows(MiniJajaException.class, () -> service.save(null, "new source")).getMessage());
+        assertEquals("There is no source to save.",
+                assertThrows(MiniJajaException.class, () -> service.save(file, null)).getMessage());
+        assertEquals("saved source", Files.readString(file));
+    }
 
     @Test
     void reportsMissingSourceFiles(@TempDir Path directory) {
