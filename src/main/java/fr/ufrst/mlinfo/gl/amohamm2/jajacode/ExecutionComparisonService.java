@@ -9,6 +9,7 @@ import fr.ufrst.mlinfo.gl.amohamm2.semantics.MiniJajaSemanticChecker;
 
 import java.io.StringReader;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
 
 /** Runs the same MiniJaja program or expression through both MiniJaja and JajaCode and compares outcomes. */
 public final class ExecutionComparisonService {
@@ -70,8 +71,11 @@ public final class ExecutionComparisonService {
             MiniJajaSemanticChecker.check(parsed);
             astExecutionStarted = true;
             miniJajaResult = String.valueOf(astInterpreter.execute(parsed));
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (Exception | TokenMgrError t) {
             miniJajaError = formatThrowable(t);
+            if (astExecutionStarted) miniJajaResult = astInterpreter.output();
         } finally {
             if (astExecutionStarted) miniJajaMemory = astInterpreter.programMemory();
         }
@@ -90,8 +94,11 @@ public final class ExecutionComparisonService {
             } else {
                 jajaCodeResult = String.valueOf(jajaCodeExecutor.execute(program));
             }
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (Exception | TokenMgrError t) {
             jajaCodeError = formatThrowable(t);
+            if (session != null) jajaCodeResult = session.outputSoFar();
         } finally {
             if (session != null) jajaCodeMemory = session.programMemory();
         }
@@ -176,10 +183,12 @@ public final class ExecutionComparisonService {
         }
 
         if (!miniOk && !jajaOk) {
-            String summary = "Both executions failed — MiniJaja: [" + miniJajaError
+            boolean equal = miniJajaError.equals(jajaCodeError) && Objects.equals(miniJajaResult, jajaCodeResult);
+            String summary = (equal ? "Both executions failed" : "Different errors or output before failure")
+                    + " — MiniJaja: [" + miniJajaError
                     + "] | JajaCode: [" + jajaCodeError + "]";
             return new ExecutionComparisonResult(
-                    source, kind, true, null, miniJajaError, program, null, jajaCodeError, summary,
+                    source, kind, equal, miniJajaResult, miniJajaError, program, jajaCodeResult, jajaCodeError, summary,
                     miniJajaMemory, jajaCodeMemory);
         }
 

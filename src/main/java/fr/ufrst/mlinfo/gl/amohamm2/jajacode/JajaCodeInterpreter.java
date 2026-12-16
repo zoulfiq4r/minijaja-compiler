@@ -46,7 +46,7 @@ public final class JajaCodeInterpreter {
 
         private DebugSession(JajaCodeProgram program, Consumer<String> outputListener) {
             this.program = Objects.requireNonNull(program, "program");
-            this.outputListener = outputListener == null ? ignored -> { } : outputListener;
+            this.outputListener = outputListener;
             instructions = program.instructions();
             // Check even the branches that the current input will never take.
             for (JajaCodeInstruction instruction : instructions) {
@@ -240,10 +240,17 @@ public final class JajaCodeInterpreter {
 
         private void appendOutput(String chunk) {
             output.append(chunk);
-            if (output.length() > MAX_CAPTURED_OUTPUT_CHARS) {
-                output.delete(0, output.length() - MAX_CAPTURED_OUTPUT_CHARS);
+            // Only a streaming client has already received the earlier output.
+            if (outputListener != null) {
+                if (output.length() > MAX_CAPTURED_OUTPUT_CHARS) {
+                    output.delete(0, output.length() - MAX_CAPTURED_OUTPUT_CHARS);
+                }
+                outputListener.accept(chunk);
             }
-            outputListener.accept(chunk);
+        }
+
+        String outputSoFar() {
+            return output.toString();
         }
 
         public Object result() {
@@ -286,7 +293,7 @@ public final class JajaCodeInterpreter {
     private static void divide(Memory memory) {
         int right = integer(pop(memory, Opcode.DIV), Opcode.DIV);
         int left = integer(pop(memory, Opcode.DIV), Opcode.DIV);
-        if (right == 0) throw new ArithmeticException("Division by zero");
+        if (right == 0) throw new ArithmeticException("Division by zero error");
         memory.pushOperand(left / right);
     }
 

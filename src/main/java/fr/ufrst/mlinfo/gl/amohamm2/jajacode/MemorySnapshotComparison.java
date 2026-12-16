@@ -91,7 +91,8 @@ public final class MemorySnapshotComparison {
                                             Map<Integer, Integer> arrayNumbers) {
         String type = displayType(declaration.type());
         if (declaration.nature() == Nature.TAB) type += "[]";
-        String value = declaration.value();
+        // A method is an AST in MiniJaja and a one-based entry address in JajaCode.
+        String value = declaration.nature() == Nature.METH ? "<method>" : declaration.value();
         if (declaration.nature() == Nature.TAB) {
             try {
                 int address = Integer.parseInt(value);

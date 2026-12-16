@@ -5,8 +5,6 @@ import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Nature;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.ReturnException;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Type;
-import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.ConstantReassignmentException;
-import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.UndeclaredVariableException;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.*;
 
 import java.util.ArrayList;
@@ -83,15 +81,11 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     }
 
     private Object readIdentifier(String name) {
-        try {
-            Nature nature = memory.getNature(name);
-            if (nature == Nature.METH || nature == Nature.TAB) {
-                throw new RuntimeException("Identifier '" + name + "' is not a scalar value");
-            }
-            return memory.getVal(name);
-        } catch (UndeclaredVariableException e) {
-            throw new RuntimeException("Variable '" + name + "' is not declared");
+        Nature nature = memory.getNature(name);
+        if (nature == Nature.METH || nature == Nature.TAB) {
+            throw new RuntimeException("Identifier '" + name + "' is not a scalar value");
         }
+        return memory.getVal(name);
     }
 
     private void assignScalar(SimpleNode target, Object value) {
@@ -100,22 +94,11 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         }
 
         String name = identifier(target);
-        Nature nature;
-        try {
-            nature = memory.getNature(name);
-        } catch (UndeclaredVariableException e) {
-            throw new RuntimeException("Variable '" + name + "' is not declared");
-        }
+        Nature nature = memory.getNature(name);
         if (nature == Nature.TAB || nature == Nature.METH) {
             throw new RuntimeException("Identifier '" + name + "' cannot be assigned as a scalar");
         }
-        try {
-            memory.affecterVal(name, value);
-        } catch (UndeclaredVariableException e) {
-            throw new RuntimeException("Variable '" + name + "' is not declared");
-        } catch (ConstantReassignmentException e) {
-            throw new RuntimeException("Cannot reassign constant '" + name + "'");
-        }
+        memory.affecterVal(name, value);
     }
 
     private List<SimpleNode> listItems(SimpleNode list) {
@@ -153,14 +136,7 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     }
 
     private Object callMethod(String name, SimpleNode argumentList) {
-        SimpleNode method;
-        try {
-            method = (SimpleNode) memory.getMethod(name);
-        } catch (UndeclaredVariableException e) {
-            throw new RuntimeException("Method '" + name + "' is not declared");
-        }
-
-        if (!(method instanceof ASTMethode)) {
+        if (!(memory.getMethod(name) instanceof ASTMethode method)) {
             throw new RuntimeException("Identifier '" + name + "' is not a method");
         }
 
@@ -233,6 +209,8 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     }
 
     private Object executeClasses(List<SimpleNode> classes) {
+        memory.clear();
+        output.setLength(0);
         endOfMain = null;
         List<SimpleNode> declarations = AstSupport.programDeclarations(classes);
         for (SimpleNode declaration : declarations) {

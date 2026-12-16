@@ -724,7 +724,7 @@ public class Memory {
 
     private static QuadrupletSnapshot snapshotQuadruplet(Quadruplet quadruplet) {
         Object value = quadruplet.getVal();
-        String displayValue = quadruplet.getNature() == Nature.METH
+        String displayValue = quadruplet.getNature() == Nature.METH && !(value instanceof Integer)
                 ? "<method>" : String.valueOf(value);
         return new QuadrupletSnapshot(quadruplet.getId(), displayValue,
                 quadruplet.getNature(), quadruplet.getType());

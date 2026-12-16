@@ -1,8 +1,11 @@
 package fr.ufrst.mlinfo.gl.amohamm2.jajacode;
 
+import fr.ufrst.mlinfo.gl.amohamm2.interpreter.MiniJajaInterpreter;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
+import fr.ufrst.mlinfo.gl.amohamm2.parser.MiniJajaParser;
 import org.junit.jupiter.api.Test;
 
+import java.io.StringReader;
 import java.util.List;
 
 import static fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeInstruction.Opcode.*;
@@ -56,6 +59,7 @@ class JajaCodeConformanceTest {
         }
         assertEquals(7, session.nextInstructionNumber());
         assertEquals(List.of("15", "3"), session.snapshot().operandStack());
+        assertEquals("7", session.snapshot().memory().stack().get(2).value());
         assertEquals("p", session.step().memory().stack().get(1).id());
         assertEquals(List.of("3", "15"), session.step().operandStack());
         assertEquals(List.of("15", "3"), session.step().operandStack());
@@ -156,6 +160,32 @@ class JajaCodeConformanceTest {
         session.runToCompletion();
         assertEquals("40", session.result());
         assertTrue(session.programMemory().heap().isEmpty());
+    }
+
+    @Test
+    void nestedCallsFromAFieldInitializerCanReferToLaterMethods() {
+        new ResultComparisonHelper().assertProgramParity("""
+                class Forward {
+                    int base = 3;
+                    int x = first(base);
+                    int first(int n) { return second(n) + 1; };
+                    int second(int n) { return n * 2; };
+                    main { write(x); }
+                }
+                """, "7");
+    }
+
+    @Test
+    void restartingTheInterpreterAfterAFailureClearsOldOutputAndDeclarations() throws Exception {
+        var interpreter = new MiniJajaInterpreter();
+        var first = new MiniJajaParser(new StringReader(
+                "class C { int x = 1; main { write(x); write(1/0); } }")).parseProgram();
+        var second = new MiniJajaParser(new StringReader(
+                "class C { int x = 2; main { write(x); } }")).parseProgram();
+        assertThrows(ArithmeticException.class, () -> interpreter.execute(first));
+        assertEquals("1", interpreter.output());
+        assertEquals("2", interpreter.execute(second));
+        assertTrue(interpreter.snapshot().stack().isEmpty());
     }
 
     @Test

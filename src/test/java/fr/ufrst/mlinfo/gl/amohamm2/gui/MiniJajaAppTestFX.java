@@ -154,6 +154,18 @@ class MiniJajaAppTestFX {
     }
 
     @Test
+    void compareKeepsOutputPrintedBeforeARuntimeError(FxRobot robot) throws Exception {
+        robot.interact(() -> selectedEditor(robot).setText("class C { main { write(7); write(1/0); } }"));
+        robot.push(KeyCode.CONTROL, KeyCode.SHIFT, KeyCode.F5);
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> robot.lookup("#comparison-headline")
+                .queryAs(Label.class).getText().equals("Comparison: EXECUTION ERROR"));
+        String actual = output(robot, "compare-jajacode-output");
+        assertEquals(output(robot, "compare-minijaja-output"), actual);
+        assertEquals("7", actual.lines().findFirst().orElseThrow());
+        assertTrue(actual.contains("Division by zero"));
+    }
+
+    @Test
     void debuggerStepsAndPausesAtInstructionBreakpoint(FxRobot robot) throws Exception {
         replaceEditor(robot, "class UiDebug { main { int answer = 6 * 7; write(answer); } }");
         robot.clickOn("Compile");

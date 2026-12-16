@@ -737,10 +737,8 @@ public class MiniJajaApp extends Application {
         setComparisonStatus(comparisonStackStatus, "Stack", stackStatus);
         setComparisonStatus(comparisonHeapStatus, "Heap", heapStatus);
 
-        jajaCodeComparisonOutput.setText(result.jajaCodeSucceeded()
-                ? displayResult(result.jajaCodeResult()) : "ERROR: " + result.jajaCodeError());
-        miniJajaComparisonOutput.setText(result.miniJajaSucceeded()
-                ? displayResult(result.miniJajaResult()) : "ERROR: " + result.miniJajaError());
+        jajaCodeComparisonOutput.setText(displayResult(result.jajaCodeResult(), result.jajaCodeError()));
+        miniJajaComparisonOutput.setText(displayResult(result.miniJajaResult(), result.miniJajaError()));
         MemorySnapshotComparison.Side jajaView = MemorySnapshotComparison.view(result.jajaCodeMemory());
         MemorySnapshotComparison.Side miniView = MemorySnapshotComparison.view(result.miniJajaMemory());
         jajaCodeComparisonStack.setText(jajaView.stackText());
@@ -761,8 +759,12 @@ public class MiniJajaApp extends Application {
         setComparisonStatus(comparisonHeapStatus, "Heap", "—");
     }
 
-    private static String displayResult(Object value) {
-        String text = String.valueOf(value);
+    private static String displayResult(Object value, String error) {
+        String text = value == null ? "" : value.toString();
+        if (error != null) {
+            if (!text.isEmpty() && !text.endsWith("\n")) text += System.lineSeparator();
+            return text + "ERROR: " + error;
+        }
         return text.isEmpty() ? "<empty output>" : text;
     }
 
