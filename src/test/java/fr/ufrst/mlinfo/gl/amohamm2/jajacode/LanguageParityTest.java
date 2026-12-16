@@ -9,6 +9,53 @@ class LanguageParityTest {
     private final ResultComparisonHelper helper = new ResultComparisonHelper();
 
     @Test
+    void sameNamedFieldsStayWithTheirDeclaringClassAcrossMethodCalls() {
+        String source = """
+                class Entry {
+                  int i = 1;
+                  int values[1] = [i];
+                  main { write(i); update(); write(read()); write(i); write(values[0]); }
+                }
+                class Helper {
+                  int i = 2;
+                  int values[1] = [i];
+                  void update() { i++; values[0] += i; };
+                  int read() { return values[0]; };
+                  main { writeln(i); }
+                }
+                """;
+        helper.assertProgramParity(source, "1511");
+    }
+
+    @Test
+    void sameNamedFieldsDoNotCollideWithUserDefinedIdentifiers() {
+        helper.assertProgramParity("""
+                class A {
+                  int i = 1;
+                  int A_i = 4;
+                  main { int B_i = 7; write(i); write(A_i); write(read()); write(B_i); }
+                }
+                class B { int i = 2; int read() { return i; }; main {} }
+                """, "1427");
+    }
+
+    @Test
+    void parametersAndLocalsStillShadowSameNamedClassFields() {
+        helper.assertProgramParity("""
+                class Entry {
+                  int i = 1;
+                  main { int i = i + 1; write(i); write(add(5)); write(read()); }
+                }
+                class Helper {
+                  final int i = 3;
+                  int add(int i) { return i + 1; };
+                  int read() { return i; };
+                  main {}
+                }
+                """, "263");
+    }
+
+    @Test
     void variablesConstantsAndLocalShadowingMatch() {
         String source = """
                 class ScopeAndConstants {

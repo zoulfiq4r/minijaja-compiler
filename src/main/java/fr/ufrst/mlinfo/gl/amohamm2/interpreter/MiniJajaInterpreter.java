@@ -1,6 +1,7 @@
 package fr.ufrst.mlinfo.gl.amohamm2.interpreter;
 
 import fr.ufrst.mlinfo.gl.amohamm2.ast.AstSupport;
+import fr.ufrst.mlinfo.gl.amohamm2.ast.ProjectFields;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Nature;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.ReturnException;
@@ -13,6 +14,7 @@ import java.util.concurrent.CancellationException;
 
 /** Evaluates the MiniJaja AST produced by JJTree. */
 public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
+    private ProjectFields projectFields = new ProjectFields(List.of());
 
     private final Memory memory = new Memory();
     private final StringBuilder output = new StringBuilder();
@@ -66,11 +68,8 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         return (Boolean) value;
     }
 
-    private static String identifier(SimpleNode node) {
-        if (!(node instanceof ASTIdent) || !(node.jjtGetValue() instanceof String name)) {
-            throw new IllegalArgumentException("Expected an identifier AST node");
-        }
-        return name;
+    private String identifier(SimpleNode node) {
+        return projectFields.name(node);
     }
 
     private static Type typeOf(SimpleNode node) {
@@ -212,6 +211,7 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         memory.clear();
         output.setLength(0);
         endOfMain = null;
+        projectFields = new ProjectFields(classes);
         List<SimpleNode> declarations = AstSupport.programDeclarations(classes);
         for (SimpleNode declaration : declarations) {
             if (declaration instanceof ASTMethode) {

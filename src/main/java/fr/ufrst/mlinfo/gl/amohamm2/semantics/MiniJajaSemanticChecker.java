@@ -1,6 +1,7 @@
 package fr.ufrst.mlinfo.gl.amohamm2.semantics;
 
 import fr.ufrst.mlinfo.gl.amohamm2.ast.AstSupport;
+import fr.ufrst.mlinfo.gl.amohamm2.ast.ProjectFields;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Type;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.*;
 
@@ -13,6 +14,7 @@ import java.util.Set;
 
 /** Semantic-analysis visitor for a complete MiniJaja program. */
 public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
+    private ProjectFields projectFields = new ProjectFields(List.of());
 
     private enum Kind { VARIABLE, CONSTANT, ARRAY, METHOD }
     private enum Mode { REGISTER_METHODS, CLASS_FIELDS, LOCAL_DECLARATIONS, CHECK_METHODS, CHECK_MAIN }
@@ -110,15 +112,16 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
         return new SemanticFailure(message, node);
     }
 
-    private static void declare(Scope scope, Symbol symbol, SimpleNode node) {
-        if (scope.symbols.containsKey(symbol.name)) {
+    private void declare(Scope scope, Symbol symbol, SimpleNode node) {
+        String key = projectFields.name(node);
+        if (scope.symbols.containsKey(key) || scope.symbols.containsKey(symbol.name)) {
             throw failure("'" + symbol.name + "' is declared more than once in the same scope.", node);
         }
-        scope.symbols.put(symbol.name, symbol);
+        scope.symbols.put(key, symbol);
     }
 
-    private static Symbol requireSymbol(String name, Scope scope, SimpleNode node) {
-        Symbol symbol = scope.lookup(name);
+    private Symbol requireSymbol(String name, Scope scope, SimpleNode node) {
+        Symbol symbol = scope.lookup(projectFields.name(node));
         if (symbol == null) throw failure("Identifier '" + name + "' is not declared.", node);
         return symbol;
     }
@@ -218,6 +221,7 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
             classes.add(classNode);
         }
 
+        projectFields = new ProjectFields(classes);
         Scope projectScope = new Scope(null);
         Context registration = new Context(projectScope, null, new HashSet<>(), new HashSet<>(),
                 0, Mode.REGISTER_METHODS);

@@ -45,7 +45,7 @@ class MiniJajaAppTestFX {
 
     @Test
     @Tag("smoke")
-    void toolbarCompilesRunsAndShowsGeneratedCode(FxRobot robot) {
+    void toolbarCompilesRunsAndShowsGeneratedCode(FxRobot robot) throws Exception {
         replaceEditor(robot, "class HelloWorld { main { writeln(\"Hello World!\"); } }");
         robot.clickOn("Compile");
         robot.clickOn("Build Log");
@@ -53,7 +53,7 @@ class MiniJajaAppTestFX {
         robot.clickOn("Console");
         assertTrue(output(robot, "console-output").contains("[compile]"));
 
-        robot.clickOn("Run Compiled Program");
+        runAndWait(robot);
         assertTrue(output(robot, "console-output").lines().anyMatch("Hello World!"::equals));
 
         robot.clickOn("Show JajaCode");
@@ -61,7 +61,7 @@ class MiniJajaAppTestFX {
     }
 
     @Test
-    void newButtonCreatesCompilableHelloWorldTemplate(FxRobot robot) {
+    void newButtonCreatesCompilableHelloWorldTemplate(FxRobot robot) throws Exception {
         assertTrue(selectedEditor(robot).getText().contains("class Untitled1"));
         assertTrue(selectedEditor(robot).getText().contains("writeln(\"Hello World!\")"));
         robot.clickOn("New");
@@ -70,31 +70,31 @@ class MiniJajaAppTestFX {
         assertTrue(source.contains("class Untitled2"));
         assertTrue(source.contains("writeln(\"Hello World!\")"));
         robot.clickOn("Compile");
-        robot.clickOn("Run Compiled Program");
+        runAndWait(robot);
 
         assertTrue(output(robot, "console-output").lines().anyMatch("Hello World!"::equals));
     }
 
     @Test
-    void clearsConsoleAndCanRunAgain(FxRobot robot) {
+    void clearsConsoleAndCanRunAgain(FxRobot robot) throws Exception {
         replaceEditor(robot, "class HelloWorld { main { writeln(\"Hello World!\"); } }");
         robot.clickOn("Compile");
-        robot.clickOn("Run Compiled Program");
+        runAndWait(robot);
         assertTrue(output(robot, "console-output").lines().anyMatch("Hello World!"::equals));
 
         robot.clickOn("Clear Console");
         assertTrue(output(robot, "console-output").isEmpty());
         assertTrue(output(robot, "build-log-output").contains("Compilation successful."));
 
-        robot.clickOn("Run Compiled Program");
+        runAndWait(robot);
         assertTrue(output(robot, "console-output").lines().anyMatch("Hello World!"::equals));
     }
 
     @Test
-    void runAndFailedCompilationReportProblems(FxRobot robot) {
+    void runAndFailedCompilationReportProblems(FxRobot robot) throws Exception {
         replaceEditor(robot, "class UiError { main { write(1 +); } }");
 
-        robot.clickOn("Run Compiled Program");
+        runAndWait(robot);
         assertTrue(output(robot, "problems-output").contains("Compile this document"));
 
         robot.clickOn("Compile");
@@ -142,8 +142,7 @@ class MiniJajaAppTestFX {
                 }
                 """));
         robot.push(KeyCode.CONTROL, KeyCode.SHIFT, KeyCode.F5);
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> robot.lookup("#comparison-headline")
-                .queryAs(Label.class).getText().equals("Comparison: ALL MATCH"));
+        waitForComparison(robot, "Comparison: ALL MATCH");
         assertTrue(robot.lookup("#comparison-document").queryAs(Label.class).getText().contains("before cleanup"));
         for (String mode : new String[]{"jajacode", "minijaja"}) {
             String prefix = "compare-" + mode + "-";
@@ -158,8 +157,7 @@ class MiniJajaAppTestFX {
     void compareKeepsOutputPrintedBeforeARuntimeError(FxRobot robot) throws Exception {
         robot.interact(() -> selectedEditor(robot).setText("class C { main { write(7); write(1/0); } }"));
         robot.push(KeyCode.CONTROL, KeyCode.SHIFT, KeyCode.F5);
-        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> robot.lookup("#comparison-headline")
-                .queryAs(Label.class).getText().equals("Comparison: EXECUTION ERROR"));
+        waitForComparison(robot, "Comparison: EXECUTION ERROR");
         String actual = output(robot, "compare-jajacode-output");
         assertEquals(output(robot, "compare-minijaja-output"), actual);
         assertEquals("7", actual.lines().findFirst().orElseThrow());
@@ -270,22 +268,22 @@ class MiniJajaAppTestFX {
     }
 
     @Test
-    void editingRequiresRecompilationBeforeTheToolbarCanRun(FxRobot robot) {
+    void editingRequiresRecompilationBeforeTheToolbarCanRun(FxRobot robot) throws Exception {
         replaceEditor(robot, "class HelloWorld { main { writeln(\"Hello World!\"); } }");
         robot.clickOn("Compile");
         replaceEditor(robot, "class Edited { main { int answer = 84; write(answer); } }");
-        robot.clickOn("Run Compiled Program");
+        runAndWait(robot);
         assertTrue(output(robot, "problems-output").contains("Compile this document"));
         assertFalse(output(robot, "console-output").contains("Hello World!"));
 
         robot.clickOn("Compile");
-        robot.clickOn("Run Compiled Program");
+        runAndWait(robot);
         assertTrue(output(robot, "console-output").lines().anyMatch("84"::equals));
         assertTrue(output(robot, "problems-output").isEmpty());
     }
 
     @Test
-    void switchingTabsRunsTheSelectedCompiledProgram(FxRobot robot) {
+    void switchingTabsRunsTheSelectedCompiledProgram(FxRobot robot) throws Exception {
         replaceEditor(robot, "class First { main { write(1); } }");
         robot.clickOn("Compile");
         robot.clickOn("New");
@@ -293,12 +291,12 @@ class MiniJajaAppTestFX {
         replaceEditor(robot, "class Second { main { int answer = 84; write(answer); } }");
         robot.clickOn("Compile");
         robot.clickOn("Clear Console");
-        robot.clickOn("Run Compiled Program");
+        runAndWait(robot);
         assertTrue(output(robot, "console-output").lines().anyMatch("84"::equals));
 
         selectEditorTab(robot, 0);
         robot.clickOn("Clear Console");
-        robot.clickOn("Run Compiled Program");
+        runAndWait(robot);
         assertTrue(output(robot, "console-output").lines().anyMatch("84"::equals));
         assertFalse(output(robot, "console-output").lines().anyMatch("1"::equals));
     }
@@ -330,13 +328,28 @@ class MiniJajaAppTestFX {
     }
 
     @Test
-    void compileCombinesOpenTabsAndRunsCrossClassCalls(FxRobot robot) {
+    void compilingEitherTabUsesThatClassField(FxRobot robot) throws Exception {
+        replaceEditor(robot, "class Untitled1 { int i = 1; main { writeln(i); } }");
+        robot.clickOn("New");
+        replaceEditor(robot, "class Untitled2 { int i = 2; main { writeln(i); } }");
+        for (int index : new int[]{0, 1}) {
+            selectEditorTab(robot, index);
+            robot.clickOn("Clear Console").clickOn("Compile").clickOn("Run Compiled Program");
+            String expected = Integer.toString(index + 1);
+            WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
+                    () -> output(robot, "console-output").lines().anyMatch(expected::equals));
+            assertFalse(output(robot, "problems-output").contains("declared more than once"));
+        }
+    }
+
+    @Test
+    void compileCombinesOpenTabsAndRunsCrossClassCalls(FxRobot robot) throws Exception {
         replaceEditor(robot, "class Entry { main { write(doubleValue(5)); } }");
         robot.clickOn("New");
         replaceEditor(robot, "class Helpers { int doubleValue(int value) { return value * 2; }; main { } }");
         selectEditorTab(robot, 0);
         robot.clickOn("Compile");
-        robot.clickOn("Run Compiled Program");
+        runAndWait(robot);
 
         assertTrue(output(robot, "console-output").lines().anyMatch("10"::equals));
         robot.clickOn("Show JajaCode");
@@ -398,6 +411,19 @@ class MiniJajaAppTestFX {
         assertTrue(console.getScrollTop() > 0);
     }
 
+    private static void runAndWait(FxRobot robot) throws Exception {
+        robot.clickOn("Run Compiled Program");
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> WaitForAsyncUtils.waitForAsyncFx(
+                5000, () -> robot.lookup("#stop-execution").queryAs(Button.class).isDisabled()));
+    }
+
+    private static void waitForComparison(FxRobot robot, String headline) throws Exception {
+        // The headline is set before the output panels. Read it on the FX thread
+        // so the test cannot observe a partially rendered comparison.
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> WaitForAsyncUtils.waitForAsyncFx(
+                5000, () -> headline.equals(robot.lookup("#comparison-headline").queryAs(Label.class).getText())));
+    }
+
     private static TabPane editorTabs(FxRobot robot) {
         return robot.lookup("#editor-tabs").queryAs(TabPane.class);
     }
@@ -411,7 +437,8 @@ class MiniJajaAppTestFX {
     }
 
     private static String output(FxRobot robot, String id) {
-        return robot.lookup("#" + id).queryAs(TextArea.class).getText();
+        return WaitForAsyncUtils.waitForAsyncFx(5000,
+                () -> robot.lookup("#" + id).queryAs(TextArea.class).getText());
     }
 
     private static void replaceEditor(FxRobot robot, String source) {
