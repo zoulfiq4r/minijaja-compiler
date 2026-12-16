@@ -259,6 +259,25 @@ class LanguageParityTest {
     }
 
     @Test
+    void callsInIndicesAndOperandsRunOnceInSourceOrder() {
+        helper.assertProgramParity("""
+                class Order {
+                  int calls = 0;
+                  int a[3] = [1,2,3];
+                  int next() { calls++; return calls - 1; };
+                  int value() { return calls * 10; };
+                  main {
+                    a[next()] = value();
+                    a[next()] += value();
+                    a[next()]++;
+                    write(a[0]); write(" "); write(a[1]); write(" "); write(a[2]);
+                    write(" "); write(next() / next());
+                  }
+                }
+                """, "10 22 4 0");
+    }
+
+    @Test
     void classFieldInitializationOrderAndMethodSideEffectsMatch() {
         String source = """
                 class FieldOrder {

@@ -2,6 +2,7 @@ package fr.ufrst.mlinfo.gl.amohamm2.jajacode;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /** Immutable sequence of JajaCode instructions. */
@@ -20,6 +21,7 @@ public final class JajaCodeProgram {
     private final Kind kind;
     private final List<ClassDefinition> classes;
     private final int mainEntryAddress;
+    private final int mainCleanupAddress;
 
     public JajaCodeProgram(List<JajaCodeInstruction> instructions) {
         this(instructions, Kind.EXPRESSION);
@@ -36,14 +38,24 @@ public final class JajaCodeProgram {
 
     public JajaCodeProgram(List<JajaCodeInstruction> instructions, Kind kind,
                            List<ClassDefinition> classes, int mainEntryAddress) {
+        this(instructions, kind, classes, mainEntryAddress, -1);
+    }
+
+    JajaCodeProgram(List<JajaCodeInstruction> instructions, Kind kind,
+                    List<ClassDefinition> classes, int mainEntryAddress, int mainCleanupAddress) {
         Objects.requireNonNull(instructions, "instructions");
         this.kind = Objects.requireNonNull(kind, "kind");
         this.instructions = List.copyOf(instructions);
         this.classes = List.copyOf(classes);
-        if (mainEntryAddress < -1 || mainEntryAddress > instructions.size() + 1) {
+        if (mainEntryAddress != -1 && (mainEntryAddress < 1 || mainEntryAddress > instructions.size())) {
             throw new IllegalArgumentException("Main entry address is outside the JajaCode program");
         }
+        if (mainCleanupAddress != -1 && (mainEntryAddress < 1 || mainCleanupAddress < mainEntryAddress
+                || mainCleanupAddress > instructions.size())) {
+            throw new IllegalArgumentException("Invalid main cleanup address");
+        }
         this.mainEntryAddress = mainEntryAddress;
+        this.mainCleanupAddress = mainCleanupAddress;
     }
 
     public static JajaCodeProgram program(List<JajaCodeInstruction> instructions) {
@@ -70,19 +82,13 @@ public final class JajaCodeProgram {
 
     public List<ClassDefinition> classes() { return classes; }
     public int mainEntryAddress() { return mainEntryAddress; }
+    /** First instruction after main's body, before its result and cleanup. */
+    public int mainCleanupAddress() { return mainCleanupAddress; }
 
     @Override
     public String toString() {
-        String instructionText = IntStream.range(0, instructions.size())
+        return IntStream.range(0, instructions.size())
                 .mapToObj(index -> (index + 1) + " " + instructions.get(index) + ";")
-                .reduce((left, right) -> left + System.lineSeparator() + right)
-                .orElse("");
-        if (classes.isEmpty()) return instructionText;
-        String classText = classes.stream()
-                .map(definition -> "class " + definition.name() + " { fields=" + definition.fields()
-                        + ", methods=" + definition.methods() + " }")
-                .reduce((left, right) -> left + System.lineSeparator() + right)
-                .orElse("");
-        return classText + System.lineSeparator() + instructionText;
+                .collect(Collectors.joining(System.lineSeparator()));
     }
 }

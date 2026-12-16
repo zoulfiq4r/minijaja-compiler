@@ -13,6 +13,15 @@ public class Quadruplet {
     private Nature nature;
     private Type type;
 
+    // Anonymous constants are stack values, never names in a lexical scope.
+    static Quadruplet operand(Object value) {
+        return new Quadruplet("ω", value, Nature.CST, Type.OMEGA);
+    }
+
+    public boolean isOperand() {
+        return id.equals("ω") && nature == Nature.CST && type == Type.OMEGA;
+    }
+
     public Quadruplet(String id, Object val, Nature nature, Type type) {
         if (id == null || id.trim().isEmpty()) {
             throw new IllegalArgumentException("Variable identifier cannot be null or empty");

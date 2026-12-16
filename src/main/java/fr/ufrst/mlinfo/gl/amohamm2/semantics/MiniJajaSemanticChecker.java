@@ -303,7 +303,8 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
                 Kind.VARIABLE, type, List.of());
         declare(context.scope, variable, AstSupport.child(node, 1));
         if (!(initializer instanceof ASTOmega) || context.mode == Mode.CLASS_FIELDS) {
-            // Class fields have the language's default value (0 or false); locals do not.
+            // Methods can assign class fields. Their actual initialization is checked on read
+            // by Memory, while locals must be definitely assigned within this method.
             context.initializedVariables.add(variable);
         }
         return null;

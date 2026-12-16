@@ -128,23 +128,49 @@ class MiniJajaAppTestFX {
     }
 
     @Test
+    void compareShowsBothStacksAndHeapsBeforeCleanup(FxRobot robot) throws Exception {
+        robot.interact(() -> selectedEditor(robot).setText("""
+                class Compare {
+                    int values[3] = [1,2,3];
+                    int total = 0;
+                    main {
+                        int i = 0;
+                        while (3 > i) { total += values[i]; i++; };
+                        write(total);
+                    }
+                }
+                """));
+        robot.push(KeyCode.CONTROL, KeyCode.SHIFT, KeyCode.F5);
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> robot.lookup("#comparison-headline")
+                .queryAs(Label.class).getText().equals("Comparison: ALL MATCH"));
+        assertTrue(robot.lookup("#comparison-document").queryAs(Label.class).getText().contains("before cleanup"));
+        for (String mode : new String[]{"jajacode", "minijaja"}) {
+            String prefix = "compare-" + mode + "-";
+            assertEquals("6", output(robot, prefix + "output"));
+            assertTrue(output(robot, prefix + "stack").contains("i : int = 3"));
+            assertTrue(output(robot, prefix + "stack").contains("total : int = 6"));
+            assertTrue(output(robot, prefix + "heap").contains("[1, 2, 3]"));
+        }
+    }
+
+    @Test
     void debuggerStepsAndPausesAtInstructionBreakpoint(FxRobot robot) throws Exception {
         replaceEditor(robot, "class UiDebug { main { int answer = 6 * 7; write(answer); } }");
         robot.clickOn("Compile");
-        robot.clickOn("#breakpoint-instruction").write("8");
+        robot.clickOn("#breakpoint-instruction").write("6");
         robot.clickOn("Toggle Breakpoint");
         robot.clickOn("Debug");
 
         robot.clickOn("Step");
-        assertTrue(output(robot, "memory-output").contains("#2 main"));
+        assertTrue(output(robot, "memory-output").contains("#2 push(6)"));
         robot.clickOn("Step");
-        assertTrue(output(robot, "memory-output").contains("#3 new(answer"));
+        assertTrue(output(robot, "memory-output").contains("#3 push(7)"));
 
         robot.clickOn("Continue");
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
-                () -> output(robot, "memory-output").contains("Paused at breakpoint 8"));
-        assertTrue(output(robot, "memory-output").contains("#8 load(answer"));
-        assertTrue(output(robot, "memory-output").contains("Paused at breakpoint 8"));
+                () -> output(robot, "memory-output").contains("Paused at breakpoint 6"));
+        assertTrue(output(robot, "memory-output").contains("#6 load(answer"));
+        assertTrue(output(robot, "memory-output").contains("Paused at breakpoint 6"));
 
         robot.clickOn("Continue");
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,

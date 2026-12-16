@@ -3,10 +3,9 @@ package fr.ufrst.mlinfo.gl.amohamm2.jajacode;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Nature;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Type;
 
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -41,11 +40,15 @@ public record JajaCodeInstruction(Opcode opcode, Object operand) {
 
     @Override
     public String toString() {
+        if (opcode == Opcode.PUSH) {
+            if (operand == null) return "push()";
+            if (operand instanceof String text) return "push(\"" + text + "\")";
+        }
         List<Object> operands = operands();
         if (operands.isEmpty()) return opcode.mnemonic();
         return opcode.mnemonic() + "(" + operands.stream()
                 .map(JajaCodeInstruction::formatOperand)
-                .collect(Collectors.joining(", ")) + ")";
+                .collect(Collectors.joining(",")) + ")";
     }
 
     private static List<Object> operandsOf(Object operand) {
@@ -55,15 +58,20 @@ public record JajaCodeInstruction(Opcode opcode, Object operand) {
     }
 
     private static String formatOperand(Object operand) {
-        if (operand == null || operand == Type.OMEGA) return "omega";
-        if (operand instanceof Type type) return type.name().toLowerCase();
-        if (operand instanceof Nature nature) return nature.name().toLowerCase();
+        if (operand instanceof Type type) return switch (type) {
+            case INT -> "entier";
+            case BOOLEAN -> "booléen";
+            case VOID -> "rien";
+            case OMEGA -> "omega";
+        };
+        if (operand instanceof Nature nature) return nature.name().toLowerCase(Locale.ROOT);
         return String.valueOf(operand);
     }
 
     private static void validate(Opcode opcode, List<Object> operands) {
         switch (opcode) {
             case PUSH -> {
+                if (operands.isEmpty()) break; // The empty value (omega) in push().
                 requireCount(opcode, operands, 1);
                 Object value = operands.getFirst();
                 if (!(value instanceof Integer || value instanceof Boolean || value instanceof String)) {
@@ -72,18 +80,24 @@ public record JajaCodeInstruction(Opcode opcode, Object operand) {
             }
             case NEW -> {
                 requireCount(opcode, operands, 4);
-                require(operands.get(0) instanceof String, opcode, "an identifier as its first operand");
-                require(operands.get(1) instanceof Type, opcode, "a type as its second operand");
-                require(operands.get(2) instanceof Nature, opcode, "a nature as its third operand");
+                requireIdentifier(operands.getFirst(), opcode);
+                Object nature = operands.get(2);
+                require(nature == Nature.VAR || nature == Nature.CST || nature == Nature.METH,
+                        opcode, "a var, cst or meth declaration");
+                require(operands.get(1) == Type.INT || operands.get(1) == Type.BOOLEAN
+                        || (nature == Nature.METH && operands.get(1) == Type.VOID), opcode, "a valid type");
+                require(operands.get(3) instanceof Integer depth && depth >= 0
+                        && (depth == 0 || nature == Nature.VAR), opcode, "a valid stack depth");
             }
             case NEWARRAY -> {
                 requireCount(opcode, operands, 2);
-                require(operands.get(0) instanceof String, opcode, "an identifier as its first operand");
-                require(operands.get(1) instanceof Type, opcode, "a type as its second operand");
+                requireIdentifier(operands.getFirst(), opcode);
+                require(operands.get(1) == Type.INT || operands.get(1) == Type.BOOLEAN,
+                        opcode, "an array element type");
             }
             case INVOKE, LOAD, ALOAD, STORE, ASTORE, INC, AINC, LENGTH -> {
                 requireCount(opcode, operands, 1);
-                require(operands.getFirst() instanceof String, opcode, "an identifier operand");
+                requireIdentifier(operands.getFirst(), opcode);
             }
             case GOTO, IF -> {
                 requireCount(opcode, operands, 1);
@@ -91,6 +105,11 @@ public record JajaCodeInstruction(Opcode opcode, Object operand) {
             }
             default -> requireCount(opcode, operands, 0);
         }
+    }
+
+    private static void requireIdentifier(Object value, Opcode opcode) {
+        require(value instanceof String id && id.matches("[a-zA-Z_][a-zA-Z_0-9]*"),
+                opcode, "an identifier operand");
     }
 
     private static void requireCount(Opcode opcode, List<Object> operands, int expected) {
@@ -105,12 +124,12 @@ public record JajaCodeInstruction(Opcode opcode, Object operand) {
 
     private record Arguments(List<Object> values) {
         private Arguments {
-            values = Collections.unmodifiableList(new ArrayList<>(values));
+            values = List.copyOf(values);
         }
     }
 
     public enum Opcode {
-       INIT("init"), SWAP("swap"), NEW("new"), NEWARRAY("newarray"),
+        INIT("init"), SWAP("swap"), NEW("new"), NEWARRAY("newarray"),
         INVOKE("invoke"), RETURN("return"), WRITE("write"), WRITELN("writeln"),
         PUSH("push"), POP("pop"), LOAD("load"), ALOAD("aload"), STORE("store"),
         ASTORE("astore"), GOTO("goto"), IF("if"), INC("inc"), AINC("ainc"),

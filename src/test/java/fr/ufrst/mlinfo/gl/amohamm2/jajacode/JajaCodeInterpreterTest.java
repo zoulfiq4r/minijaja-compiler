@@ -132,9 +132,10 @@ class JajaCodeInterpreterTest {
                 """);
         List<JajaCodeInstruction> instructions = program.instructions();
         JajaCodeInstruction conditional = instructions.stream().filter(i -> i.opcode() == Opcode.IF).findFirst().orElseThrow();
-        JajaCodeInstruction skipElse = instructions.stream().filter(i -> i.opcode() == Opcode.GOTO).findFirst().orElseThrow();
-        assertEquals(JajaCodeInstruction.push("no"), instructions.get((int) conditional.operand() - 1));
-        assertEquals(Opcode.JCSTOP, instructions.get((int) skipElse.operand() - 1).opcode());
+        JajaCodeInstruction skipThen = instructions.stream().filter(i -> i.opcode() == Opcode.GOTO).findFirst().orElseThrow();
+        assertEquals(JajaCodeInstruction.push("yes"), instructions.get((int) conditional.operand() - 1));
+        assertEquals(JajaCodeInstruction.push("no"), instructions.get(instructions.indexOf(conditional) + 1));
+        assertEquals(JajaCodeInstruction.push(0), instructions.get((int) skipThen.operand() - 1));
         assertEquals("yes", interpreter.execute(program));
     }
 

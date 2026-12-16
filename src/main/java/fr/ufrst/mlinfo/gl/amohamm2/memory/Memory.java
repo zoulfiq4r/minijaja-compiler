@@ -138,7 +138,7 @@ public class Memory {
     }
 
     /**
-     * Declares a method by storing its AST representation in a METH quadruplet.
+     * Stores a method AST or its JajaCode entry address in a METH quadruplet.
      */
     public void declMeth(String id, Object methodNode, Type returnType) {
         validateIdentifier(id, "Method");
@@ -236,20 +236,34 @@ public class Memory {
 
     /** Rebinds an array identifier to the same heap block as another array. */
     public void assignArrayReference(String targetId, String sourceId) {
-        Quadruplet target = findArray(targetId);
-        Quadruplet source = findArray(sourceId);
-        if (target.getType() != source.getType()) {
-            throw new TypeMismatchException(targetId, target.getType().name(), source.getType().name());
-        }
-        target.setVal(arrayAddress(source));
-        collectGarbage();
+        storeArrayReference(targetId, loadArrayReference(sourceId));
     }
 
-    /** Rebinds an array to an existing heap block by its JajaCode address. */
-    public void assignArrayReferenceAddress(String targetId, int address) {
+    /** A loaded array keeps its element type and keeps the block live until it is consumed. */
+    public record ArrayReference(int address, Type type) {
+        @Override public String toString() { return "@" + address; }
+    }
+
+    public ArrayReference loadArrayReference(String id) {
+        Quadruplet array = findArray(id);
+        return new ArrayReference(arrayAddress(array), array.getType());
+    }
+
+    public void storeArrayReference(String targetId, ArrayReference reference) {
         Quadruplet target = findArray(targetId);
+        if (target.getType() != reference.type()) {
+            throw new TypeMismatchException(targetId, target.getType().name(), reference.type().name());
+        }
+        assignArrayReferenceAddress(target, reference.address());
+    }
+
+    public void assignArrayReferenceAddress(String targetId, int address) {
+        assignArrayReferenceAddress(findArray(targetId), address);
+    }
+
+    private void assignArrayReferenceAddress(Quadruplet target, int address) {
         if (!heap.isAllocated(address)) {
-            throw new MemoryException("Cannot assign array '" + targetId
+            throw new MemoryException("Cannot assign array '" + target.getId()
                     + "' to unknown heap address " + address);
         }
         target.setVal(address);
@@ -442,6 +456,17 @@ public class Memory {
         return scopeDeclarations.size();
     }
 
+    public boolean inMethodScope() {
+        return Boolean.TRUE.equals(methodScopeBoundaries.peek());
+    }
+
+    /** End name lookup for a frame. Only explicit JajaCode pops remove its cells. */
+    public void leaveStackFrame() {
+        if (scopeDeclarations.isEmpty()) throw new MemoryException("No active stack frame");
+        methodScopeBoundaries.pop();
+        for (Quadruplet declaration : scopeDeclarations.pop()) removeFromIndex(declaration);
+    }
+
     /**
      * Verifies if an identifier was declared in the current local scope level.
      */
@@ -473,6 +498,29 @@ public class Memory {
 
     public void push(Quadruplet q) {
         empiler(q);
+    }
+
+    /** Push a temporary on the same physical stack as named declarations. */
+    public void pushOperand(Object value) {
+        stack.addFirst(Quadruplet.operand(value));
+    }
+
+    /** IdentVal: bind the value at depth s, preserving every cell above it. */
+    public void bindVariable(String id, Type type, int depth) {
+        if (depth < 0 || depth >= stack.size()) throw new MemoryException("Invalid variable depth " + depth);
+        Iterator<Quadruplet> it = stack.iterator();
+        for (int i = 0; i < depth; i++) it.next();
+        Quadruplet slot = it.next();
+        if (!slot.isOperand()) throw new MemoryException("Expected a value at stack depth " + depth);
+        if (!type.isCompatible(slot.getVal())) {
+            throw new TypeMismatchException(id, type.name(), slot.getVal().getClass().getSimpleName());
+        }
+        if (containsInCurrentScope(id)) throw new AlreadyDeclaredException(id);
+        Quadruplet[] above = new Quadruplet[depth];
+        for (int i = 0; i < depth; i++) above[i] = stack.removeFirst();
+        stack.removeFirst();
+        pushQuadruplet(new Quadruplet(id, slot.getVal(), Nature.VAR, type));
+        for (int i = depth - 1; i >= 0; i--) stack.addFirst(above[i]);
     }
 
     /**
@@ -739,6 +787,7 @@ public class Memory {
 
     private void pushQuadruplet(Quadruplet quadruplet) {
         stack.addFirst(quadruplet);
+        if (quadruplet.isOperand()) return;
         index.computeIfAbsent(quadruplet.getId(), ignored -> new ArrayDeque<>()).addFirst(quadruplet);
         if (scopeDeclarations.isEmpty()) {
             rootDeclarations.add(quadruplet);
@@ -749,6 +798,7 @@ public class Memory {
 
     private Quadruplet removeQuadruplet() {
         Quadruplet quadruplet = stack.removeFirst();
+        if (quadruplet.isOperand()) return quadruplet;
         removeFromIndex(quadruplet);
         removeFromScopeDeclarations(quadruplet);
         return quadruplet;
@@ -805,6 +855,8 @@ public class Memory {
         for (Quadruplet quadruplet : stack) {
             if (quadruplet.getNature() == Nature.TAB && quadruplet.getVal() instanceof Integer address) {
                 liveAddresses.add(address);
+            } else if (quadruplet.getVal() instanceof ArrayReference reference) {
+                liveAddresses.add(reference.address());
             }
         }
         return heap.sweep(liveAddresses);

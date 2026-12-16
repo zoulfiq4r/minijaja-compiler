@@ -73,7 +73,7 @@ public final class ExecutionComparisonService {
         } catch (Exception | TokenMgrError t) {
             miniJajaError = formatThrowable(t);
         } finally {
-            if (astExecutionStarted) miniJajaMemory = astInterpreter.snapshot();
+            if (astExecutionStarted) miniJajaMemory = astInterpreter.programMemory();
         }
 
         JajaCodeProgram program = null;
@@ -93,7 +93,7 @@ public final class ExecutionComparisonService {
         } catch (Exception | TokenMgrError t) {
             jajaCodeError = formatThrowable(t);
         } finally {
-            if (session != null) jajaCodeMemory = session.snapshot().memory();
+            if (session != null) jajaCodeMemory = session.programMemory();
         }
 
         return buildResult(source, JajaCodeProgram.Kind.PROGRAM, miniJajaResult, miniJajaError,
@@ -162,6 +162,14 @@ public final class ExecutionComparisonService {
                     ? "Both MiniJaja and JajaCode produced: " + formatInline(miniJajaResult)
                     : "Result mismatch — MiniJaja produced <" + miniJajaResult
                       + "> but JajaCode produced <" + jajaCodeResult + ">";
+            if (miniJajaMemory != null && jajaCodeMemory != null) {
+                var memory = MemorySnapshotComparison.compare(miniJajaMemory, jajaCodeMemory);
+                if (!memory.stackMatches() || !memory.heapMatches()) {
+                    equal = false;
+                    summary += " | Memory before cleanup: stack " + (memory.stackMatches() ? "matches" : "differs")
+                            + ", heap " + (memory.heapMatches() ? "matches" : "differs");
+                }
+            }
             return new ExecutionComparisonResult(
                     source, kind, equal, miniJajaResult, null, program, jajaCodeResult, null, summary,
                     miniJajaMemory, jajaCodeMemory);

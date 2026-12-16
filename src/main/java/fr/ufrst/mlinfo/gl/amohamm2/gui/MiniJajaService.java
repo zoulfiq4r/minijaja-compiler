@@ -163,7 +163,7 @@ public class MiniJajaService {
             JajaCodeInterpreter.DebugSession session =
                     new JajaCodeInterpreter().startDebug(program, outputListener);
             session.runToCompletion();
-            return new ProgramExecutionResult(String.valueOf(session.result()), session.snapshot().memory());
+            return new ProgramExecutionResult(String.valueOf(session.result()), session.programMemory());
         } catch (RuntimeException e) {
             if (e instanceof CancellationException) throw e;
             throw new MiniJajaException("Execution failed: " + e.getMessage());
@@ -174,7 +174,13 @@ public class MiniJajaService {
 
     public String inspectJajaCode(JajaCodeProgram program) throws MiniJajaException {
         requireProgramArtifact(program, "inspect");
-        return "Generated JajaCode:" + System.lineSeparator() + program;
+        StringBuilder text = new StringBuilder();
+        if (program.classes().size() > 1) {
+            for (var definition : program.classes()) {
+                text.append("class ").append(definition.name()).append(System.lineSeparator());
+            }
+        }
+        return text.append("Generated JajaCode:").append(System.lineSeparator()).append(program).toString();
     }
 
     /** Compiles and evaluates one standalone arithmetic/logical expression. */

@@ -220,7 +220,7 @@ public class MiniJajaApp extends Application {
             memoryInspector.setText("Debugger: " + result.text() + System.lineSeparator()
                     + "Current JajaCode instruction: " + current
                     + System.lineSeparator()
-                    + "Operand stack (top first): " + snapshot.operandStack()
+                    + "Temporary values and return addresses (top first): " + snapshot.operandStack()
                     + System.lineSeparator()
                     + "Program output:" + System.lineSeparator() + snapshot.output()
                     + System.lineSeparator()
@@ -732,7 +732,7 @@ public class MiniJajaApp extends Application {
         comparisonHeadline.setText(hasError ? "Comparison: EXECUTION ERROR"
                 : hasDifferent ? "Comparison: DIFFERENCES FOUND" : "Comparison: ALL MATCH");
         comparisonDocument.setText("Active document: " + documentName
-                + " (the MiniJaja interpreter currently runs this document only)");
+                + (bothSucceeded ? "  •  Memory at the end of main, before cleanup" : ""));
         setComparisonStatus(comparisonOutputStatus, "Output", outputStatus);
         setComparisonStatus(comparisonStackStatus, "Stack", stackStatus);
         setComparisonStatus(comparisonHeapStatus, "Heap", heapStatus);
