@@ -11,20 +11,27 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.function.Consumer;
 
 import static fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeInstruction.Opcode;
 
 /** Executes expression and complete-program JajaCode using the MiniJaja memory model. */
 public final class JajaCodeInterpreter {
+    private static final int MAX_CAPTURED_OUTPUT_CHARS = 1_000_000;
 
     public Object execute(JajaCodeProgram program) {
         DebugSession session = startDebug(program);
-        while (!session.isCompleted()) session.step();
+        session.runToCompletion();
         return session.result();
     }
 
     public DebugSession startDebug(JajaCodeProgram program) {
-        return new DebugSession(program);
+        return startDebug(program, null);
+    }
+
+    public DebugSession startDebug(JajaCodeProgram program, Consumer<String> outputListener) {
+        return new DebugSession(program, outputListener);
     }
 
     /** Mutable execution state that can be advanced one JajaCode instruction at a time. */
@@ -32,17 +39,29 @@ public final class JajaCodeInterpreter {
         private final JajaCodeProgram program;
         private final Memory memory = new Memory();
         private final StringBuilder output = new StringBuilder();
+        private final Consumer<String> outputListener;
         private final Deque<Object> stack = new ArrayDeque<>();
         private final Deque<CallFrame> calls = new ArrayDeque<>();
         private final Map<String, MethodEntry> methods = new HashMap<>();
+        private final Map<String, JajaCodeProgram.ClassDefinition> loadedClasses = new HashMap<>();
         private final List<JajaCodeInstruction> instructions;
         private int pc;
         private boolean completed;
 
-        private DebugSession(JajaCodeProgram program) {
+        private DebugSession(JajaCodeProgram program, Consumer<String> outputListener) {
             this.program = Objects.requireNonNull(program, "program");
+            this.outputListener = outputListener == null ? ignored -> { } : outputListener;
             instructions = program.instructions();
+            for (JajaCodeProgram.ClassDefinition definition : program.classes()) {
+                if (loadedClasses.putIfAbsent(definition.name(), definition) != null) {
+                    throw new IllegalArgumentException("Duplicate JajaCode class: " + definition.name());
+                }
+            }
             completed = instructions.isEmpty();
+        }
+
+        public List<JajaCodeProgram.ClassDefinition> loadedClasses() {
+            return List.copyOf(loadedClasses.values());
         }
 
         public boolean isCompleted() {
@@ -61,7 +80,20 @@ public final class JajaCodeInterpreter {
         }
 
         public DebugSnapshot step() {
-            if (completed) return snapshot();
+            executeInstruction();
+            return snapshot();
+        }
+
+        /** Runs without allocating a debug snapshot for every instruction. */
+        public void runToCompletion() {
+            while (!completed) executeInstruction();
+        }
+
+        private void executeInstruction() {
+            if (completed) return;
+            if (Thread.currentThread().isInterrupted()) {
+                throw new CancellationException("JajaCode execution interrupted.");
+            }
 
             JajaCodeInstruction instruction = instructions.get(pc);
             Opcode opcode = instruction.opcode();
@@ -159,11 +191,11 @@ public final class JajaCodeInterpreter {
                     pc = frame.returnPc;
                 }
                 case WRITE -> {
-                    output.append(String.valueOf(pop(stack, opcode)));
+                    appendOutput(String.valueOf(pop(stack, opcode)));
                     pc++;
                 }
                 case WRITELN -> {
-                    output.append(String.valueOf(pop(stack, opcode))).append(System.lineSeparator());
+                    appendOutput(String.valueOf(pop(stack, opcode)) + System.lineSeparator());
                     pc++;
                 }
                 case GOTO -> pc = address(operands.getFirst(), instructions.size(), opcode) - 1;
@@ -187,7 +219,14 @@ public final class JajaCodeInterpreter {
                 }
             }
             if (pc >= instructions.size()) completed = true;
-            return snapshot();
+        }
+
+        private void appendOutput(String chunk) {
+            output.append(chunk);
+            if (output.length() > MAX_CAPTURED_OUTPUT_CHARS) {
+                output.delete(0, output.length() - MAX_CAPTURED_OUTPUT_CHARS);
+            }
+            outputListener.accept(chunk);
         }
 
         public Object result() {

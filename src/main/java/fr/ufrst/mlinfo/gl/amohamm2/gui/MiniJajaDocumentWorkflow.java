@@ -5,15 +5,22 @@ import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeInterpreter;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
 
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /** Testable actions and output routing used by one MiniJaja editor tab. */
 final class MiniJajaDocumentWorkflow {
 
     enum OutputArea { CONSOLE, PROBLEMS }
 
-    record ActionResult(boolean successful, OutputArea outputArea, String text) { }
+    record ActionResult(boolean successful, OutputArea outputArea, String text,
+                        int line, int column, String sourceName) {
+        ActionResult(boolean successful, OutputArea outputArea, String text) {
+            this(successful, outputArea, text, 0, 0, null);
+        }
+    }
     record DebugActionResult(boolean successful, OutputArea outputArea, String text,
                              JajaCodeInterpreter.DebugSnapshot snapshot,
                              boolean running, boolean pausedAtBreakpoint) { }
@@ -21,6 +28,7 @@ final class MiniJajaDocumentWorkflow {
     private final MiniJajaService service;
     private final Set<Integer> breakpoints = new LinkedHashSet<>();
     private String compiledSource;
+    private List<MiniJajaService.SourceUnit> compiledProjectSources = List.of();
     private JajaCodeProgram compiledProgram;
     private String debugSource;
     private JajaCodeInterpreter.DebugSession debugSession;
@@ -35,6 +43,7 @@ final class MiniJajaDocumentWorkflow {
 
     ActionResult compile(String source) {
         compiledSource = null;
+        compiledProjectSources = List.of();
         compiledProgram = null;
         invalidateDebugSession(true);
         lastMemorySnapshot = null;
@@ -43,30 +52,60 @@ final class MiniJajaDocumentWorkflow {
             compiledSource = source;
             return new ActionResult(true, OutputArea.CONSOLE, "Compilation successful.");
         } catch (MiniJajaException exception) {
-            return problem(exception.getMessage());
+            return problem(exception);
+        }
+    }
+
+    ActionResult compileProject(List<MiniJajaService.SourceUnit> sources) {
+        compiledSource = projectSignature(sources);
+        compiledProjectSources = List.copyOf(sources);
+        compiledProgram = null;
+        invalidateDebugSession(true);
+        lastMemorySnapshot = null;
+        try {
+            compiledProgram = service.compileSources(compiledProjectSources);
+            return new ActionResult(true, OutputArea.CONSOLE, "Compilation successful.");
+        } catch (MiniJajaException exception) {
+            compiledSource = null;
+            compiledProjectSources = List.of();
+            return problem(exception);
         }
     }
 
     void invalidateCompiledProgram() {
         compiledSource = null;
+        compiledProjectSources = List.of();
         compiledProgram = null;
         invalidateDebugSession(true);
         lastMemorySnapshot = null;
     }
 
     ActionResult executeCompiledProgram(String currentSource) {
+        return executeCompiledProgram(currentSource, null);
+    }
+
+    ActionResult executeCompiledProgram(String currentSource, Consumer<String> outputListener) {
         if (!hasCurrentCompiledProgram(currentSource)) {
             return problem("Compile this document before running its compiled program.");
         }
 
         try {
             MiniJajaService.ProgramExecutionResult execution =
-                    service.executeCompiledProgramWithSnapshot(compiledProgram);
+                    service.executeCompiledProgramWithSnapshot(compiledProgram, outputListener);
             lastMemorySnapshot = execution.memory();
             return new ActionResult(true, OutputArea.CONSOLE, execution.output());
         } catch (MiniJajaException exception) {
-            return problem(exception.getMessage());
+            return problem(exception);
         }
+    }
+
+    ActionResult executeCompiledProject(List<MiniJajaService.SourceUnit> sources) {
+        return executeCompiledProgram(projectSignature(sources));
+    }
+
+    ActionResult executeCompiledProject(List<MiniJajaService.SourceUnit> sources,
+                                        Consumer<String> outputListener) {
+        return executeCompiledProgram(projectSignature(sources), outputListener);
     }
 
     ActionResult showJajaCode(String currentSource) {
@@ -78,8 +117,12 @@ final class MiniJajaDocumentWorkflow {
             return new ActionResult(true, OutputArea.CONSOLE,
                     service.inspectJajaCode(compiledProgram));
         } catch (MiniJajaException exception) {
-            return problem(exception.getMessage());
+            return problem(exception);
         }
+    }
+
+    ActionResult showJajaCodeProject(List<MiniJajaService.SourceUnit> sources) {
+        return showJajaCode(projectSignature(sources));
     }
 
     ActionResult evaluateExpression(String expression) {
@@ -129,6 +172,10 @@ final class MiniJajaDocumentWorkflow {
         return debugSuccess("Debug session started.", debugSession.snapshot(), false, false);
     }
 
+    DebugActionResult startProjectDebug(List<MiniJajaService.SourceUnit> sources) {
+        return startDebug(projectSignature(sources));
+    }
+
     DebugActionResult stepDebug(String currentSource) {
         DebugActionResult invalid = requireCurrentDebugSession(currentSource);
         if (invalid != null) return invalid;
@@ -138,6 +185,10 @@ final class MiniJajaDocumentWorkflow {
         return executeDebugStep("Stepped one instruction.");
     }
 
+    DebugActionResult stepProjectDebug(List<MiniJajaService.SourceUnit> sources) {
+        return stepDebug(projectSignature(sources));
+    }
+
     DebugActionResult continueDebug(String currentSource) {
         DebugActionResult invalid = requireCurrentDebugSession(currentSource);
         if (invalid != null) return invalid;
@@ -145,6 +196,10 @@ final class MiniJajaDocumentWorkflow {
         pausedAtBreakpoint = false;
         debugRunning = !debugSession.isCompleted();
         return debugSuccess("Debugging continued.", debugSession.snapshot(), debugRunning, false);
+    }
+
+    DebugActionResult continueProjectDebug(List<MiniJajaService.SourceUnit> sources) {
+        return continueDebug(projectSignature(sources));
     }
 
     DebugActionResult advanceDebug(String currentSource) {
@@ -169,6 +224,10 @@ final class MiniJajaDocumentWorkflow {
         return executeDebugStep("Debugging...");
     }
 
+    DebugActionResult advanceProjectDebug(List<MiniJajaService.SourceUnit> sources) {
+        return advanceDebug(projectSignature(sources));
+    }
+
     DebugActionResult stopDebug(String currentSource) {
         DebugActionResult invalid = requireCurrentDebugSession(currentSource);
         if (invalid != null) return invalid;
@@ -180,6 +239,10 @@ final class MiniJajaDocumentWorkflow {
         pausedAtBreakpoint = false;
         lastMemorySnapshot = snapshot.memory();
         return debugSuccess("Debug session stopped.", snapshot, false, false);
+    }
+
+    DebugActionResult stopProjectDebug(List<MiniJajaService.SourceUnit> sources) {
+        return stopDebug(projectSignature(sources));
     }
 
     private DebugActionResult executeDebugStep(String message) {
@@ -243,5 +306,21 @@ final class MiniJajaDocumentWorkflow {
 
     private static ActionResult problem(String message) {
         return new ActionResult(false, OutputArea.PROBLEMS, message);
+    }
+
+    private static ActionResult problem(MiniJajaException exception) {
+        return new ActionResult(false, OutputArea.PROBLEMS, exception.getMessage(),
+                exception.line(), exception.column(), exception.sourceName());
+    }
+
+    private static String projectSignature(List<MiniJajaService.SourceUnit> sources) {
+        StringBuilder signature = new StringBuilder();
+        for (MiniJajaService.SourceUnit unit : sources.stream()
+                .sorted(java.util.Comparator.comparing(MiniJajaService.SourceUnit::name)
+                        .thenComparing(MiniJajaService.SourceUnit::source)).toList()) {
+            signature.append(unit.name().length()).append(':').append(unit.name())
+                    .append(unit.source().length()).append(':').append(unit.source());
+        }
+        return signature.toString();
     }
 }

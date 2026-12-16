@@ -2,6 +2,7 @@ options {
   MULTI = true;
   STATIC = false;
   VISITOR = true;
+  TRACK_TOKENS = true;
   NODE_EXTENDS = "fr.ufrst.mlinfo.gl.amohamm2.ast.EvaluableNode";
 }
 
@@ -80,7 +81,7 @@ SimpleNode parse() #parse : {}
 // A MiniJaja program must have the complete class structure.
 SimpleNode parseProgram() #parseProgram : {}
 {
-    Classe() <EOF>
+    (Classe())+ <EOF>
     {
         return jjtThis;
     }
@@ -304,8 +305,8 @@ void Fact() #void : {
           jjtThis.jjtSetValue(Integer.parseInt(t.image));
       }
       #Nbre
-    | <NOT> Exp1() #Non(1)
-    | <MINUS> Exp1() #MoinsUnaire(1)
+    | <NOT> Fact() #Non(1)
+    | <MINUS> Fact() #MoinsUnaire(1)
     | "(" Exp() ")"
 }
 

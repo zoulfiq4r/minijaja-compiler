@@ -1,6 +1,10 @@
 package fr.ufrst.mlinfo.gl.amohamm2.gui;
 
 import javafx.scene.control.TabPane;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.Hyperlink;
+import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
@@ -27,18 +31,21 @@ class MiniJajaAppTestFX {
 
     @TempDir
     Path files;
+    private MiniJajaApp app;
 
     @Start
     void start(Stage stage) {
-        new MiniJajaApp(
+        app = new MiniJajaApp(
                 (chooser, owner) -> files.resolve("original.mjj").toFile(),
                 (chooser, owner) -> files.resolve("copy.mjj").toFile()
-        ).start(stage);
+        );
+        app.start(stage);
     }
 
     @Test
     @Tag("smoke")
     void toolbarCompilesRunsAndShowsGeneratedCode(FxRobot robot) {
+        replaceEditor(robot, "class HelloWorld { main { writeln(\"Hello World!\"); } }");
         robot.clickOn("Compile");
         robot.clickOn("Build Log");
         assertTrue(output(robot, "build-log-output").contains("Compilation successful."));
@@ -54,6 +61,7 @@ class MiniJajaAppTestFX {
 
     @Test
     void clearsConsoleAndCanRunAgain(FxRobot robot) {
+        replaceEditor(robot, "class HelloWorld { main { writeln(\"Hello World!\"); } }");
         robot.clickOn("Compile");
         robot.clickOn("Run Compiled Program");
         assertTrue(output(robot, "console-output").lines().anyMatch("Hello World!"::equals));
@@ -74,7 +82,8 @@ class MiniJajaAppTestFX {
         assertTrue(output(robot, "problems-output").contains("Compile this document"));
 
         robot.clickOn("Compile");
-        assertTrue(output(robot, "problems-output").contains("Syntax error:"));
+        assertTrue(robot.lookup("#problem-link-0").queryAs(Hyperlink.class)
+                .getText().contains(": Syntax error"));
         robot.clickOn("Build Log");
         assertTrue(output(robot, "build-log-output").contains("Compilation failed."));
     }
@@ -128,7 +137,7 @@ class MiniJajaAppTestFX {
         assertTrue(output(robot, "console-output").lines().anyMatch("42"::equals));
         assertTrue(output(robot, "memory-output").contains("program complete"));
 
-        robot.clickOn("Stop");
+        robot.clickOn("Stop Debug");
         robot.clickOn("Step");
         assertTrue(output(robot, "problems-output").contains("Start a debug session"));
     }
@@ -179,6 +188,7 @@ class MiniJajaAppTestFX {
 
     @Test
     void editingRequiresRecompilationBeforeTheToolbarCanRun(FxRobot robot) {
+        replaceEditor(robot, "class HelloWorld { main { writeln(\"Hello World!\"); } }");
         robot.clickOn("Compile");
         replaceEditor(robot, "class Edited { main { int answer = 84; write(answer); } }");
         robot.clickOn("Run Compiled Program");
@@ -193,6 +203,7 @@ class MiniJajaAppTestFX {
 
     @Test
     void switchingTabsRunsTheSelectedCompiledProgram(FxRobot robot) {
+        replaceEditor(robot, "class First { main { write(1); } }");
         robot.clickOn("Compile");
         robot.clickOn("New");
         assertEquals("", selectedEditor(robot).getText());
@@ -202,15 +213,114 @@ class MiniJajaAppTestFX {
         robot.clickOn("Run Compiled Program");
         assertTrue(output(robot, "console-output").lines().anyMatch("84"::equals));
 
-        robot.clickOn("Untitled-1.mjj");
+        selectEditorTab(robot, 0);
         robot.clickOn("Clear Console");
         robot.clickOn("Run Compiled Program");
-        assertTrue(output(robot, "console-output").lines().anyMatch("Hello World!"::equals));
-        assertFalse(output(robot, "console-output").lines().anyMatch("84"::equals));
+        assertTrue(output(robot, "console-output").lines().anyMatch("84"::equals));
+        assertFalse(output(robot, "console-output").lines().anyMatch("1"::equals));
+    }
+
+    @Test
+    void problemLinkSelectsDocumentAndNavigatesToDiagnosticLine(FxRobot robot) {
+        replaceEditor(robot, "class Broken {\n main {\n  write(missing);\n }\n}");
+        robot.clickOn("Compile");
+
+        assertTrue(robot.lookup("#problem-link-0").queryAs(Hyperlink.class)
+                .getText().contains("Untitled-1.mjj:3:"));
+        robot.clickOn("#problem-link-0");
+        assertTrue(robot.lookup("#cursor-status").queryAs(Label.class).getText().startsWith("Ln 3"));
+        assertTrue(selectedEditor(robot).hasErrorHighlightAt(3));
+        replaceEditor(robot, "class Fixed { main { write(1); } }");
+        assertFalse(selectedEditor(robot).hasErrorHighlightAt(3));
+    }
+
+    @Test
+    void parserProblemLinkIsConciseAndKeepsDetailsInTooltip(FxRobot robot) {
+        replaceEditor(robot, "class Broken { main { write(1 +); } }");
+        robot.clickOn("Compile");
+
+        Hyperlink link = robot.lookup("#problem-link-0").queryAs(Hyperlink.class);
+        assertTrue(link.getText().contains(": Syntax error: unexpected +"), link.getText());
+        assertFalse(output(robot, "problems-output").contains("Was expecting one of:"));
+        assertTrue(output(robot, "problems-output").contains("Hover over an error above for details."));
+        assertTrue(link.getTooltip().getText().contains("Encountered"));
+    }
+
+    @Test
+    void compileCombinesOpenTabsAndRunsCrossClassCalls(FxRobot robot) {
+        replaceEditor(robot, "class Entry { main { write(doubleValue(5)); } }");
+        robot.clickOn("New");
+        replaceEditor(robot, "class Helpers { int doubleValue(int value) { return value * 2; }; main { } }");
+        selectEditorTab(robot, 0);
+        robot.clickOn("Compile");
+        robot.clickOn("Run Compiled Program");
+
+        assertTrue(output(robot, "console-output").lines().anyMatch("10"::equals));
+        robot.clickOn("Show JajaCode");
+        assertTrue(output(robot, "console-output").contains("class Entry"));
+        assertTrue(output(robot, "console-output").contains("class Helpers"));
+    }
+
+    @Test
+    void stopTerminatesInfiniteProgramAndReturnsToReady(FxRobot robot) throws Exception {
+        replaceEditor(robot, "class Infinite { main { while (true) { writeln(1); }; } }");
+        robot.clickOn("Compile");
+        assertTrue(robot.lookup("#stop-execution").queryAs(Button.class).isDisable());
+        robot.clickOn("Run Compiled Program");
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
+                () -> !robot.lookup("#stop-execution").queryAs(Button.class).isDisable());
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
+                () -> output(robot, "console-output").lines().filter("1"::equals).limit(3).count() >= 3);
+        robot.clickOn("#stop-execution");
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
+                () -> output(robot, "console-output").contains("[stop] Execution terminated by user"));
+        assertTrue(output(robot, "console-output").lines().filter("1"::equals).limit(3).count() >= 3);
+        assertEquals("Ready", robot.lookup("#status-label").queryAs(Label.class).getText());
+        assertTrue(robot.lookup("#stop-execution").queryAs(Button.class).isDisable());
+    }
+
+    @Test
+    void consoleTruncatesOldOutputAtTenThousandLines(FxRobot robot) {
+        robot.interact(() -> app.appendConsole("oldest\n" + "line\n".repeat(10_000)));
+        String text = output(robot, "console-output");
+
+        assertEquals(10_000, text.lines().count());
+        assertFalse(text.startsWith("oldest\n"));
+        assertTrue(robot.lookup("#console-auto-scroll").query().isVisible());
+    }
+
+    @Test
+    void consoleAutoScrollCanBeDisabledAndEnabled(FxRobot robot) throws Exception {
+        TextArea console = robot.lookup("#console-output").queryAs(TextArea.class);
+        CheckBox autoScroll = robot.lookup("#console-auto-scroll").queryAs(CheckBox.class);
+        robot.interact(() -> app.appendConsole("line\n".repeat(200)));
+        WaitForAsyncUtils.waitForFxEvents();
+        robot.interact(() -> {
+            console.setScrollTop(0);
+            autoScroll.setSelected(false);
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+        assertEquals(0.0, console.getScrollTop(), 1.0);
+
+        robot.interact(() -> app.appendConsole("new output\n"));
+        WaitForAsyncUtils.waitForFxEvents();
+        WaitForAsyncUtils.waitFor(1, TimeUnit.SECONDS, () -> console.getScrollTop() <= 1.0);
+        assertEquals(0.0, console.getScrollTop(), 1.0);
+
+        robot.interact(() -> {
+            autoScroll.setSelected(true);
+            app.appendConsole("follow latest output\n");
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+        assertTrue(console.getScrollTop() > 0);
     }
 
     private static TabPane editorTabs(FxRobot robot) {
         return robot.lookup("#editor-tabs").queryAs(TabPane.class);
+    }
+
+    private static void selectEditorTab(FxRobot robot, int index) {
+        robot.interact(() -> editorTabs(robot).getSelectionModel().select(index));
     }
 
     private static LineNumberedTextArea selectedEditor(FxRobot robot) {

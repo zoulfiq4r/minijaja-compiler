@@ -1,3 +1,11 @@
 target
+.m2/
+dependency-reduced-pom.xml
 .idea
 .vscode
+*.log
+*.class
+*.iml
+.classpath
+.project
+.settings/

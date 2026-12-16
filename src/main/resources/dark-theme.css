@@ -51,6 +51,10 @@
     -fx-font-size: 13px;
 }
 
+.code-editor .paragraph-box.error-line {
+    -fx-background-color: #5a2929;
+}
+
 .code-editor .caret {
     -fx-stroke: #ffffff;
 }

@@ -1,15 +1,36 @@
 package fr.ufrst.mlinfo.gl.amohamm2.gui;
 
 import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeProgram;
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeInterpreter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 public class MiniJajaServiceTest {
+
+    @Test
+    void streamsEachWriteAsTheProgramRuns() throws Exception {
+        MiniJajaService service = new MiniJajaService();
+        JajaCodeProgram program = service.compileProgram(
+                "class Streaming { main { write(2); writeln(3); } }");
+        List<String> chunks = new ArrayList<>();
+
+        MiniJajaService.ProgramExecutionResult result =
+                service.executeCompiledProgramWithSnapshot(program, chunks::add);
+
+        assertEquals(List.of("2", "3" + System.lineSeparator()), chunks);
+        assertEquals("23" + System.lineSeparator(), result.output());
+    }
 
     @Test
     void reportsMissingSourceFiles(@TempDir Path directory) {
@@ -176,5 +197,66 @@ public class MiniJajaServiceTest {
 
         assertTrue(error.getMessage().contains("class-wrapped MiniJaja program"));
         assertTrue(error.getMessage().contains("Evaluate Expression"));
+    }
+
+    @Test
+    void compilationDiagnosticsCarrySourceNameAndLineAndColumn() {
+        MiniJajaException error = assertThrows(MiniJajaException.class,
+                () -> new MiniJajaService().compileSources(List.of(new MiniJajaService.SourceUnit(
+                        "broken.mjj", "class Broken {\n main {\n  write(missing);\n }\n}"))));
+
+        assertEquals("broken.mjj", error.sourceName());
+        assertEquals(3, error.line());
+        assertTrue(error.column() > 0);
+    }
+
+    @Test
+    void compilesSeveralClassesAndResolvesMethodsAcrossThem() throws Exception {
+        MiniJajaService service = new MiniJajaService();
+        JajaCodeProgram program = service.compileSources(List.of(
+                new MiniJajaService.SourceUnit("Entry.mjj",
+                        "class Entry { main { write(doubleValue(6)); } }"),
+                new MiniJajaService.SourceUnit("Helpers.mjj",
+                        "class Helpers { int doubleValue(int value) { return value * 2; }; main { } }")));
+
+        assertEquals("12", service.executeCompiledProgram(program));
+        assertEquals(List.of("Entry", "Helpers"),
+                program.classes().stream().map(JajaCodeProgram.ClassDefinition::name).toList());
+        assertEquals(2, new JajaCodeInterpreter().startDebug(program).loadedClasses().size());
+    }
+
+    @Test
+    void compileListSourcesIsSupported() throws Exception {
+        MiniJajaService service = new MiniJajaService();
+        JajaCodeProgram program = service.compile(List.of(
+                "class Entry { main { write(value()); } }",
+                "class Helpers { int value() { return 7; }; main { } }"));
+
+        assertEquals("7", service.executeCompiledProgram(program));
+    }
+
+    @Test
+    void interruptingARunningProgramStopsItsExecutionThread() throws Exception {
+        MiniJajaService service = new MiniJajaService();
+        JajaCodeProgram infiniteLoop = service.compileProgram(
+                "class Infinite { main { while (true) { }; } }");
+        CountDownLatch started = new CountDownLatch(1);
+        AtomicReference<Throwable> outcome = new AtomicReference<>();
+        Thread worker = new Thread(() -> {
+            started.countDown();
+            try {
+                service.executeCompiledProgram(infiniteLoop);
+            } catch (Throwable failure) {
+                outcome.set(failure);
+            }
+        });
+
+        worker.start();
+        assertTrue(started.await(2, TimeUnit.SECONDS));
+        worker.interrupt();
+        worker.join(2_000);
+
+        assertFalse(worker.isAlive(), "Interrupted execution must terminate promptly.");
+        assertInstanceOf(CancellationException.class, outcome.get());
     }
 }

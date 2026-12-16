@@ -1,112 +1,103 @@
-package fr.ufrst.mlinfo.gl.amohamm2.gui;
+package fr.ufrst.mlinfo.gl.amohamm2.gui.bdd;
 
+import fr.ufrst.mlinfo.gl.amohamm2.gui.MiniJajaException;
+import fr.ufrst.mlinfo.gl.amohamm2.gui.MiniJajaService;
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeProgram;
 import io.cucumber.java.Before;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 
-import java.util.HashMap;
-import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class MiniJajaWorkflowSteps {
-    private final Map<String, Document> documents = new HashMap<>();
-    private String currentDocument;
+    private MiniJajaService service;
+    private String source;
+    private String output;
+    private String error;
+    private JajaCodeProgram compiled;
 
     @Before
-    public void resetWorkflows() {
-        documents.clear();
-        currentDocument = null;
+    public void resetScenario() {
+        service = new MiniJajaTestService();
+        source = null;
+        output = null;
+        error = null;
+        compiled = null;
     }
 
-    @Given("document {string} contains:")
-    public void documentContains(String name, String source) {
-        documents.put(name, new Document(source, new MiniJajaDocumentWorkflow(new MiniJajaService())));
-        currentDocument = name;
+    @Given("the source program:")
+    public void sourceProgram(String program) {
+        source = program;
     }
 
-    @When("I compile document {string}")
-    public void compileDocument(String name) {
-        currentDocument = name;
-        Document document = document(name);
-        document.lastResult = document.workflow.compile(document.source);
-    }
-
-    @When("I run document {string}")
-    public void runDocument(String name) {
-        currentDocument = name;
-        Document document = document(name);
-        document.lastResult = document.workflow.executeCompiledProgram(document.source);
-    }
-
-    @When("I inspect generated JajaCode for document {string}")
-    public void inspectDocument(String name) {
-        currentDocument = name;
-        Document document = document(name);
-        document.lastResult = document.workflow.showJajaCode(document.source);
-    }
-
-    @When("I evaluate document {string}")
-    public void evaluateDocument(String name) {
-        currentDocument = name;
-        Document document = document(name);
-        document.lastResult = document.workflow.evaluateExpression(document.source);
-    }
-
-    @When("I change document {string} to:")
-    public void changeDocument(String name, String source) {
-        currentDocument = name;
-        document(name).source = source;
-    }
-
-    @Then("the last action for {string} succeeds in {string}")
-    public void lastActionSucceeds(String name, String outputArea) {
-        MiniJajaDocumentWorkflow.ActionResult result = lastResult(name);
-        assertTrue(result.successful(), result.text());
-        assertEquals(MiniJajaDocumentWorkflow.OutputArea.valueOf(outputArea), result.outputArea());
-    }
-
-    @Then("the last action for {string} fails in {string}")
-    public void lastActionFails(String name, String outputArea) {
-        MiniJajaDocumentWorkflow.ActionResult result = lastResult(name);
-        assertFalse(result.successful());
-        assertEquals(MiniJajaDocumentWorkflow.OutputArea.valueOf(outputArea), result.outputArea());
-    }
-
-    @Then("its output contains {string}")
-    public void outputContains(String expectedText) {
-        assertTrue(lastResult(currentDocument).text().contains(expectedText),
-                () -> "Expected output to contain <" + expectedText + "> but was <"
-                        + lastResult(currentDocument).text() + ">");
-    }
-
-    private Document document(String name) {
-        Document document = documents.get(name);
-        if (document == null) {
-            throw new IllegalArgumentException("No document named " + name);
+    @When("I compile and execute it")
+    public void compileAndExecute() {
+        try {
+            compiled = service.compileProgram(source);
+            output = service.executeCompiledProgram(compiled);
+        } catch (MiniJajaException exception) {
+            error = exception.getMessage();
         }
-        return document;
     }
 
-    private MiniJajaDocumentWorkflow.ActionResult lastResult(String name) {
-        MiniJajaDocumentWorkflow.ActionResult result = document(name).lastResult;
-        if (result == null) {
-            throw new IllegalStateException("Document " + name + " has no action result");
+    @When("I compile it")
+    public void compileOnly() {
+        try {
+            compiled = service.compileProgram(source);
+        } catch (MiniJajaException exception) {
+            error = exception.getMessage();
         }
-        return result;
     }
 
-    private static final class Document {
-        private String source;
-        private final MiniJajaDocumentWorkflow workflow;
-        private MiniJajaDocumentWorkflow.ActionResult lastResult;
-
-        private Document(String source, MiniJajaDocumentWorkflow workflow) {
-            this.source = source;
-            this.workflow = workflow;
+    @When("I compile and execute the project:")
+    public void compileAndExecuteProject(String projectSource) {
+        try {
+            compiled = service.compileProgram(projectSource);
+            output = service.executeCompiledProgram(compiled);
+        } catch (MiniJajaException exception) {
+            error = exception.getMessage();
         }
+    }
+
+    @When("I evaluate expression {string}")
+    public void evaluateExpression(String expression) {
+        try {
+            output = service.evaluateExpression(expression);
+        } catch (MiniJajaException exception) {
+            error = exception.getMessage();
+        }
+    }
+
+    @Then("compilation succeeds")
+    public void compilationSucceeds() {
+        assertNotNull(compiled, error);
+        assertTrue(error == null, String.valueOf(error));
+    }
+
+    @Then("compilation reports an error containing {string}")
+    public void compilationReportsError(String expected) {
+        assertNotNull(error, "Expected a compilation error containing " + expected);
+        assertTrue(error.contains(expected), "Expected <" + error + "> to contain <" + expected + ">");
+    }
+
+    @Then("execution reports an error containing {string}")
+    public void executionReportsError(String expected) {
+        assertNotNull(error, "Expected an execution error containing " + expected);
+        assertTrue(error.contains(expected), "Expected <" + error + "> to contain <" + expected + ">");
+    }
+
+    @Then("the compiled project contains class {string}")
+    public void compiledProjectContainsClass(String className) {
+        assertNotNull(compiled);
+        assertTrue(compiled.classes().stream().anyMatch(definition -> definition.name().equals(className)),
+                "The compiled project does not contain class " + className);
+    }
+
+    @Then("the output contains {string}")
+    public void outputContains(String expected) {
+        assertNotNull(output, error);
+        assertTrue(output.contains(expected), "Expected output <" + output + "> to contain <" + expected + ">");
     }
 }

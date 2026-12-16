@@ -3,24 +3,27 @@
 # Ensure the .m2 folder exists
 mkdir -p /root/.m2
 
+xml_escape() {
+  printf '%s' "$1" | sed -e 's/\&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' \
+    -e 's/"/\&quot;/g' -e "s/'/\&apos;/g"
+}
+
+nexus_user_xml=$(xml_escape "${NEXUS_USER:-}")
+nexus_pass_xml=$(xml_escape "${NEXUS_PASS:-}")
+
 # Create the settings.xml file from a template
 cat <<EOF > /root/.m2/settings.xml
 <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 http://maven.apache.org/xsd/settings-1.0.0.xsd">
   <servers>
     <server>
       <id>nexus-deptinfo</id>
-      <username>${MAVEN_ENT_USERNAME}</username>
-      <password>${MAVEN_ENT_PASSWORD}</password>
+      <username>${nexus_user_xml}</username>
+      <password>${nexus_pass_xml}</password>
     </server>
     <server>
       <id>nexus-deptinfo-snapshots</id>
-      <username>${MAVEN_ENT_USERNAME}</username>
-      <password>${MAVEN_ENT_PASSWORD}</password>
-    </server>
-    <server>
-      <id>sonar</id>
-      <username>${MAVEN_ENT_USERNAME}</username>
-      <password>${MAVEN_ENT_PASSWORD}</password>
+      <username>${nexus_user_xml}</username>
+      <password>${nexus_pass_xml}</password>
     </server>
   </servers>
 
@@ -59,6 +62,7 @@ cat <<EOF > /root/.m2/settings.xml
   </profiles>
 </settings>
 EOF
+chmod 600 /root/.m2/settings.xml
 
 # Create the settings-security.xml file from a template
 cat <<EOF > /root/.m2/settings-security.xml

@@ -21,6 +21,7 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
     private final List<Emission> emissions = new ArrayList<>();
     private final Map<String, Label> methodLabels = new HashMap<>();
     private final Map<String, Type> methodTypes = new HashMap<>();
+    private final List<JajaCodeProgram.ClassDefinition> classDefinitions = new ArrayList<>();
     private int nextLabel;
 
     /** Parses, checks, and compiles a complete class program. */
@@ -53,6 +54,7 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
         emissions.clear();
         methodLabels.clear();
         methodTypes.clear();
+        classDefinitions.clear();
         nextLabel = 0;
     }
 
@@ -84,7 +86,9 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
             }
             instructions.add(JajaCodeInstruction.withOperands(emission.opcode, operands));
         }
-        return new JajaCodeProgram(instructions, kind);
+        return kind == JajaCodeProgram.Kind.PROGRAM
+                ? JajaCodeProgram.program(instructions, classDefinitions)
+                : new JajaCodeProgram(instructions, kind);
     }
 
     private static CompilationMode mode(Object data) {
@@ -119,12 +123,17 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
         return null;
     }
     @Override public Object visit(ASTparse node, Object data) { compile(AstSupport.child(node, 0), mode(data)); return null; }
-    @Override public Object visit(ASTparseProgram node, Object data) { compile(AstSupport.child(node, 0), CompilationMode.PROGRAM); return null; }
+    @Override public Object visit(ASTparseProgram node, Object data) {
+        if (node.jjtGetNumChildren() == 1) compile(AstSupport.child(node, 0), CompilationMode.PROGRAM);
+        else compileProject(node);
+        return null;
+    }
     @Override public Object visit(ASTparseClasse node, Object data) { compile(AstSupport.child(node, 0), CompilationMode.PROGRAM); return null; }
 
     @Override
     public Object visit(ASTClasse node, Object data) {
         List<SimpleNode> declarations = AstSupport.listItems(AstSupport.child(node, 1));
+        classDefinitions.add(classDefinition(node, declarations));
         List<SimpleNode> methods = new ArrayList<>();
         for (SimpleNode declaration : declarations) {
             if (declaration instanceof ASTMethode) {
@@ -153,6 +162,56 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
             compile(method, CompilationMode.PROGRAM);
         }
         return null;
+    }
+
+    private void compileProject(SimpleNode programNode) {
+        List<SimpleNode> classes = new ArrayList<>();
+        List<SimpleNode> methods = new ArrayList<>();
+        List<SimpleNode> fields = new ArrayList<>();
+        for (int index = 0; index < programNode.jjtGetNumChildren(); index++) {
+            SimpleNode classNode = AstSupport.child(programNode, index);
+            List<SimpleNode> declarations = AstSupport.listItems(AstSupport.child(classNode, 1));
+            classes.add(classNode);
+            classDefinitions.add(classDefinition(classNode, declarations));
+            for (SimpleNode declaration : declarations) {
+                if (declaration instanceof ASTMethode method) {
+                    String name = AstSupport.identifier(AstSupport.child(method, 1));
+                    methodLabels.put(name, label("method_" + name));
+                    methodTypes.put(name, AstSupport.typeOf(AstSupport.child(method, 0)));
+                    methods.add(method);
+                } else {
+                    fields.add(declaration);
+                }
+            }
+        }
+
+        emit(Opcode.INIT);
+        for (SimpleNode method : methods) {
+            String name = AstSupport.identifier(AstSupport.child(method, 1));
+            emit(Opcode.NEW, name, AstSupport.typeOf(AstSupport.child(method, 0)),
+                    Nature.METH, methodLabels.get(name));
+        }
+        for (SimpleNode field : fields) compile(field, CompilationMode.CLASS_FIELD);
+        // The first source file supplies the project entry point; other class mains are not executed.
+        compile(AstSupport.child(classes.getFirst(), 2), CompilationMode.PROGRAM);
+        emit(Opcode.JCSTOP);
+
+        for (SimpleNode method : methods) {
+            mark(methodLabels.get(AstSupport.identifier(AstSupport.child(method, 1))));
+            compile(method, CompilationMode.PROGRAM);
+        }
+    }
+
+    private static JajaCodeProgram.ClassDefinition classDefinition(SimpleNode classNode,
+                                                                    List<SimpleNode> declarations) {
+        List<String> fields = new ArrayList<>();
+        List<String> methods = new ArrayList<>();
+        for (SimpleNode declaration : declarations) {
+            if (declaration instanceof ASTMethode) methods.add(AstSupport.identifier(AstSupport.child(declaration, 1)));
+            else fields.add(AstSupport.identifier(AstSupport.child(declaration, 1)));
+        }
+        return new JajaCodeProgram.ClassDefinition(AstSupport.identifier(AstSupport.child(classNode, 0)),
+                fields, methods);
     }
 
     @Override public Object visit(ASTDecls node, Object data) { return visit((SimpleNode) node, data); }
