@@ -1,6 +1,9 @@
 package fr.ufrst.mlinfo.gl.amohamm2.gui;
 
 import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeInterpreter;
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.ExecutionComparisonResult;
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.ExecutionComparisonService;
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.MemorySnapshotComparison;
 import javafx.application.Application;
 import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.geometry.Insets;
@@ -15,8 +18,10 @@ import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.animation.KeyFrame;
+import javafx.animation.PauseTransition;
 import javafx.animation.Timeline;
 import javafx.util.Duration;
+import javafx.concurrent.Task;
 
 
 import java.io.File;
@@ -24,19 +29,37 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiFunction;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MiniJajaApp extends Application {
+    private static final int MAX_PENDING_RUN_OUTPUT_CHARS = 65_536;
     private final BiFunction<FileChooser, Stage, File> chooseOpenFile;
     private final BiFunction<FileChooser, Stage, File> chooseSaveFile;
     private final MiniJajaService service = new MiniJajaService();
+    private final ExecutionComparisonService comparisonService = new ExecutionComparisonService();
+    private final MiniJajaDocumentWorkflow projectWorkflow = new MiniJajaDocumentWorkflow(service);
     private final TabPane editorTabs = new TabPane();
     private final TabPane bottomTabs = new TabPane();
     private final TextArea console = outputArea();
     private final TextArea problems = outputArea();
     private final TextArea buildLog = outputArea();
     private final TextArea memoryInspector = outputArea();
+    private final TextArea jajaCodeComparisonOutput = comparisonArea("compare-jajacode-output");
+    private final TextArea jajaCodeComparisonStack = comparisonArea("compare-jajacode-stack");
+    private final TextArea jajaCodeComparisonHeap = comparisonArea("compare-jajacode-heap");
+    private final TextArea miniJajaComparisonOutput = comparisonArea("compare-minijaja-output");
+    private final TextArea miniJajaComparisonStack = comparisonArea("compare-minijaja-stack");
+    private final TextArea miniJajaComparisonHeap = comparisonArea("compare-minijaja-heap");
+    private final Label comparisonHeadline = new Label("Compare a program to see both execution results.");
+    private final Label comparisonOutputStatus = new Label("Output: —");
+    private final Label comparisonStackStatus = new Label("Stack: —");
+    private final Label comparisonHeapStatus = new Label("Heap: —");
+    private final Label comparisonDocument = new Label("Active document only");
+    private final VBox problemLinks = new VBox(3);
+    private ScrollPane problemLinkScroll;
     private final TextField breakpointInstruction = new TextField();
-    private final Label breakpointList = new Label("Breakpoints: none");
+    private final MenuButton breakpointList = new MenuButton("Breakpoints: none");
     private final Label status = new Label("Ready");
     private final Label cursor = new Label("Ln 1, Col 1");
     private final Label fileType = new Label("MiniJaja");
@@ -44,6 +67,18 @@ public class MiniJajaApp extends Application {
     private Stage stage;
     private Scene scene;
     private Timeline debugTimeline;
+    private Button stopExecutionButton;
+    private Task<MiniJajaDocumentWorkflow.ActionResult> executionTask;
+    private Task<ExecutionComparisonResult> comparisonTask;
+    private volatile Thread executionThread;
+    private final Object pendingRunOutputLock = new Object();
+    private final StringBuilder pendingRunOutput = new StringBuilder();
+    private long executionGeneration;
+    private boolean runOutputFlushScheduled;
+    private boolean pendingRunOutputTruncated;
+    private String plainProblemText;
+    private boolean autoScrollConsole = true;
+    private long consoleScrollGeneration;
     private String displayedDebugOutput = "";
     private int untitledNumber = 1;
 
@@ -64,6 +99,8 @@ public class MiniJajaApp extends Application {
         problems.setId("problems-output");
         buildLog.setId("build-log-output");
         memoryInspector.setId("memory-output");
+        status.setId("status-label");
+        cursor.setId("cursor-status");
         bottomTabs.setId("bottom-panel");
         BorderPane root = new BorderPane();
         root.getStyleClass().add("app-root");
@@ -73,21 +110,39 @@ public class MiniJajaApp extends Application {
         editorTabs.getStyleClass().add("editor-tabs");
         editorTabs.getSelectionModel().selectedItemProperty().addListener(
                 (observable, oldTab, newTab) -> {
+                    if (oldTab != null && oldTab.getUserData() instanceof EditorDocument oldDocument) {
+                        oldDocument.editor.clearErrorHighlight();
+                    }
                     stopDebugTimeline();
                     updateStatusForCurrentDocument();
-                    updateBreakpointLabel();
                     refreshMemoryView();
                 });
 
         bottomTabs.getStyleClass().add("bottom-tabs");
         bottomTabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         BorderPane consolePanel = new BorderPane(console);
-        consolePanel.setTop(new ToolBar(toolbarButton("Clear Console", console::clear)));
+        CheckBox followOutput = new CheckBox("Auto-scroll");
+        followOutput.setSelected(true);
+        followOutput.setId("console-auto-scroll");
+        followOutput.selectedProperty().addListener((observable, oldValue, selected) -> autoScrollConsole = selected);
+        console.setContextMenu(new ContextMenu(
+                contextMenuItem("Clear", console::clear),
+                contextMenuItem("Copy All", this::copyConsole)));
+        consolePanel.setTop(new ToolBar(toolbarButton("Clear Console", console::clear), followOutput));
+        ScrollPane problemLinkScroll = new ScrollPane(problemLinks);
+        problemLinkScroll.setFitToWidth(true);
+        problemLinkScroll.setMaxHeight(92);
+        problemLinkScroll.setVisible(false);
+        problemLinkScroll.setManaged(false);
+        BorderPane problemsPanel = new BorderPane(problems);
+        problemsPanel.setTop(problemLinkScroll);
+        this.problemLinkScroll = problemLinkScroll;
         bottomTabs.getTabs().addAll(
                 panelTab("Console", consolePanel),
-                panelTab("Problems", problems),
+                panelTab("Problems", problemsPanel),
                 panelTab("Build Log", buildLog),
-                panelTab("Memory", memoryInspector));
+                panelTab("Memory", memoryInspector),
+                panelTab("Compare", createComparisonPanel()));
         bottomTabs.setPrefHeight(170);
 
         SplitPane center = new SplitPane(editorTabs, bottomTabs);
@@ -103,43 +158,31 @@ public class MiniJajaApp extends Application {
         primaryStage.setOnCloseRequest(event -> {
             if (!confirmCloseAll()) event.consume();
         });
-        newDocument("""
-                class HelloWorld {
-                    main {
-                        writeln("Hello World!");
-                    }
-                }
-                """);
+        newDocument();
         primaryStage.show();
     }
 
     private void startDebug() {
         stopDebugTimeline();
-        EditorDocument document = currentDocument().orElse(null);
-        if (document == null) return;
         displayedDebugOutput = "";
-        renderDebugResult(document.workflow.startDebug(document.editor.getText()));
+        renderDebugResult(projectWorkflow.startProjectDebug(currentProjectSources()));
     }
 
     private void stepDebug() {
         stopDebugTimeline();
-        EditorDocument document = currentDocument().orElse(null);
-        if (document == null) return;
-        renderDebugResult(document.workflow.stepDebug(document.editor.getText()));
+        renderDebugResult(projectWorkflow.stepProjectDebug(currentProjectSources()));
     }
 
     private void continueDebug() {
-        EditorDocument document = currentDocument().orElse(null);
-        if (document == null) return;
         MiniJajaDocumentWorkflow.DebugActionResult result =
-                document.workflow.continueDebug(document.editor.getText());
+                projectWorkflow.continueProjectDebug(currentProjectSources());
         renderDebugResult(result);
         if (!result.successful() || !result.running()) return;
 
         stopDebugTimeline();
         debugTimeline = new Timeline(new KeyFrame(Duration.millis(20), event -> {
             MiniJajaDocumentWorkflow.DebugActionResult next =
-                    document.workflow.advanceDebug(document.editor.getText());
+                    projectWorkflow.advanceProjectDebug(currentProjectSources());
             renderDebugResult(next);
             if (!next.running()) stopDebugTimeline();
         }));
@@ -149,9 +192,7 @@ public class MiniJajaApp extends Application {
 
     private void stopDebug() {
         stopDebugTimeline();
-        EditorDocument document = currentDocument().orElse(null);
-        if (document == null) return;
-        renderDebugResult(document.workflow.stopDebug(document.editor.getText()));
+        renderDebugResult(projectWorkflow.stopProjectDebug(currentProjectSources()));
     }
 
     private void toggleBreakpoint() {
@@ -159,8 +200,9 @@ public class MiniJajaApp extends Application {
         if (document == null) return;
         try {
             int instruction = Integer.parseInt(breakpointInstruction.getText().trim());
-            boolean added = document.workflow.toggleBreakpoint(instruction);
-            updateBreakpointLabel();
+            boolean added = projectWorkflow.toggleBreakpoint(instruction);
+            breakpointInstruction.selectAll();
+            updateBreakpointMenu();
             setStatus((added ? "Added" : "Removed") + " breakpoint at instruction " + instruction);
         } catch (NumberFormatException exception) {
             showError(new MiniJajaException("Enter a one-based JajaCode instruction number."));
@@ -178,7 +220,7 @@ public class MiniJajaApp extends Application {
             memoryInspector.setText("Debugger: " + result.text() + System.lineSeparator()
                     + "Current JajaCode instruction: " + current
                     + System.lineSeparator()
-                    + "Operand stack (top first): " + snapshot.operandStack()
+                    + "Temporary values and return addresses (top first): " + snapshot.operandStack()
                     + System.lineSeparator()
                     + "Program output:" + System.lineSeparator() + snapshot.output()
                     + System.lineSeparator()
@@ -194,22 +236,91 @@ public class MiniJajaApp extends Application {
 
     private void appendDebugOutput(String output) {
         if (output.startsWith(displayedDebugOutput) && output.length() > displayedDebugOutput.length()) {
-            console.appendText(output.substring(displayedDebugOutput.length()));
+            appendConsole(output.substring(displayedDebugOutput.length()));
         }
         displayedDebugOutput = output;
     }
 
+    void appendConsole(String text) {
+        double previousScrollTop = console.getScrollTop();
+        double previousScrollLeft = console.getScrollLeft();
+        long scrollGeneration = ++consoleScrollGeneration;
+        console.appendText(text);
+        int newlineCount = 0;
+        String current = console.getText();
+        for (int index = 0; index < current.length(); index++) {
+            if (current.charAt(index) == '\n') newlineCount++;
+        }
+        int lineCount = newlineCount + (current.endsWith("\n") ? 0 : 1);
+        if (lineCount > 10_000) {
+            int toRemove = lineCount - 10_000;
+            int removeThrough = 0;
+            for (int index = 0; index < current.length() && toRemove > 0; index++) {
+                if (current.charAt(index) == '\n') {
+                    removeThrough = index + 1;
+                    toRemove--;
+                }
+            }
+            if (removeThrough > 0) {
+                console.deleteText(0, removeThrough);
+            }
+        }
+        if (autoScrollConsole) {
+            console.positionCaret(console.getLength());
+            console.setScrollTop(Double.MAX_VALUE);
+        } else {
+            // TextArea scrolls its caret into view during layout, so restore the saved
+            // viewport after the control has finished processing the appended text.
+            PauseTransition restoreViewport = new PauseTransition(Duration.millis(50));
+            restoreViewport.setOnFinished(event -> {
+                if (!autoScrollConsole && scrollGeneration == consoleScrollGeneration) {
+                    console.setScrollLeft(previousScrollLeft);
+                    console.setScrollTop(previousScrollTop);
+                }
+            });
+            restoreViewport.play();
+        }
+    }
+
+    private void copyConsole() {
+        int caret = console.getCaretPosition();
+        console.selectAll();
+        console.copy();
+        console.positionCaret(caret);
+    }
+
+    private static MenuItem contextMenuItem(String text, Runnable action) {
+        MenuItem item = new MenuItem(text);
+        item.setOnAction(event -> action.run());
+        return item;
+    }
+
     private void refreshMemoryView() {
-        currentDocument().map(document -> document.workflow.lastMemorySnapshot())
+        java.util.Optional.ofNullable(projectWorkflow.lastMemorySnapshot())
                 .ifPresentOrElse(snapshot -> memoryInspector.setText(snapshot.toDisplayString()),
                         memoryInspector::clear);
     }
 
-    private void updateBreakpointLabel() {
-        currentDocument().ifPresentOrElse(
-                document -> breakpointList.setText(document.workflow.breakpoints().isEmpty()
-                        ? "Breakpoints: none" : "Breakpoints: " + document.workflow.breakpoints()),
-                () -> breakpointList.setText("Breakpoints: none"));
+    private void updateBreakpointMenu() {
+        List<Integer> numbers = projectWorkflow.breakpoints().stream().sorted().toList();
+        breakpointList.getItems().clear();
+        breakpointList.setDisable(numbers.isEmpty());
+        breakpointList.setText(numbers.isEmpty() ? "Breakpoints: none" : "Breakpoints: " + numbers);
+        if (numbers.isEmpty()) return;
+
+        breakpointList.getItems().add(contextMenuItem("Clear All Breakpoints", () -> {
+            projectWorkflow.clearBreakpoints();
+            updateBreakpointMenu();
+            setStatus("Cleared all breakpoints");
+        }));
+        breakpointList.getItems().add(new SeparatorMenuItem());
+        for (int number : numbers) {
+            breakpointList.getItems().add(contextMenuItem("Remove #" + number, () -> {
+                projectWorkflow.removeBreakpoint(number);
+                updateBreakpointMenu();
+                setStatus("Removed breakpoint at instruction " + number);
+            }));
+        }
     }
 
     private void stopDebugTimeline() {
@@ -239,7 +350,8 @@ public class MiniJajaApp extends Application {
                 menuItem("Compile", "F6", this::compileCurrent),
                 menuItem("Run Compiled Program", "F5", this::runCompiledProgram),
                 menuItem("Show JajaCode", "Ctrl+F5", this::showJajaCode),
-                menuItem("Evaluate Expression", "Shift+F5", this::evaluateExpression));
+                menuItem("Evaluate Expression", "Shift+F5", this::evaluateExpression),
+                menuItem("Compare MiniJaja and JajaCode", "Ctrl+Shift+F5", this::compareActiveDocument));
         run.getItems().addAll(
                 new SeparatorMenuItem(),
                 menuItem("Start Debug", "F7", this::startDebug),
@@ -287,13 +399,19 @@ public class MiniJajaApp extends Application {
                 "Compile a complete class-wrapped MiniJaja program.", this::compileCurrent);
         Button runButton = toolbarButton("Run Compiled Program",
                 "Run this document's compiled MiniJaja program.", this::runCompiledProgram);
+        stopExecutionButton = toolbarButton("Stop", "Stop the running MiniJaja program.", this::stopExecution);
+        stopExecutionButton.setId("stop-execution");
+        stopExecutionButton.setDisable(true);
         Button showJajaCodeButton = toolbarButton("Show JajaCode",
                 "Inspect the generated instructions for this document's compiled program.", this::showJajaCode);
         Button expressionButton = toolbarButton("Evaluate Expression",
                 "Evaluate a standalone arithmetic or logical expression.", this::evaluateExpression);
+        Button compareButton = toolbarButton("Compare",
+                "Run the active program through MiniJaja and JajaCode, then compare output and memory.",
+                this::compareActiveDocument);
         Separator separator = new Separator();
         ToolBar toolbar = new ToolBar(newButton, openButton, saveButton, separator,
-                compileButton, runButton, showJajaCodeButton, expressionButton);
+                compileButton, runButton, stopExecutionButton, showJajaCodeButton, expressionButton, compareButton);
         toolbar.getStyleClass().add("main-toolbar");
         return toolbar;
     }
@@ -303,16 +421,64 @@ public class MiniJajaApp extends Application {
         Button stepButton = toolbarButton("Step", "Execute one JajaCode instruction.", this::stepDebug);
         Button continueButton = toolbarButton("Continue",
                 "Continue execution until a breakpoint or program completion.", this::continueDebug);
-        Button stopDebugButton = toolbarButton("Stop", "Stop the current debug session.", this::stopDebug);
+        Button stopDebugButton = toolbarButton("Stop Debug", "Stop the current debug session.", this::stopDebug);
         breakpointInstruction.setPromptText("Instruction #");
         breakpointInstruction.setPrefColumnCount(9);
         breakpointInstruction.setId("breakpoint-instruction");
+        breakpointInstruction.setOnAction(event -> toggleBreakpoint());
+        breakpointList.setId("breakpoint-list");
+        breakpointList.setMaxWidth(220);
+        breakpointList.setTooltip(new Tooltip("Remove one JajaCode breakpoint or clear all."));
+        updateBreakpointMenu();
         Button toggleBreakpointButton = toolbarButton("Toggle Breakpoint",
                 "Add or remove a breakpoint at a one-based JajaCode instruction.", this::toggleBreakpoint);
         ToolBar toolbar = new ToolBar(debugButton, stepButton, continueButton, stopDebugButton,
                 breakpointInstruction, toggleBreakpointButton, breakpointList);
         toolbar.getStyleClass().add("main-toolbar");
         return toolbar;
+    }
+
+    private Node createComparisonPanel() {
+        comparisonHeadline.setId("comparison-headline");
+        comparisonHeadline.getStyleClass().add("comparison-headline");
+        comparisonDocument.setId("comparison-document");
+        HBox statuses = new HBox(18, comparisonOutputStatus, comparisonStackStatus, comparisonHeapStatus);
+        statuses.getStyleClass().add("comparison-statuses");
+        VBox header = new VBox(4, comparisonHeadline, statuses, comparisonDocument);
+        header.setPadding(new Insets(8));
+
+        SplitPane sides = new SplitPane(
+                comparisonSide("JajaCode VM", jajaCodeComparisonOutput,
+                        jajaCodeComparisonStack, jajaCodeComparisonHeap),
+                comparisonSide("MiniJaja interpreter", miniJajaComparisonOutput,
+                        miniJajaComparisonStack, miniJajaComparisonHeap));
+        sides.setOrientation(javafx.geometry.Orientation.HORIZONTAL);
+        sides.setDividerPositions(0.5);
+        sides.setPadding(new Insets(4));
+        BorderPane panel = new BorderPane(sides);
+        panel.setTop(header);
+        panel.setMinHeight(190);
+        return panel;
+    }
+
+    private static VBox comparisonSide(String title, TextArea output, TextArea stack, TextArea heap) {
+        Label heading = new Label(title);
+        heading.getStyleClass().add("comparison-side-heading");
+        VBox side = new VBox(5, heading,
+                comparisonSection("Output", output, 3),
+                comparisonSection("Stack", stack, 5),
+                comparisonSection("Heap", heap, 4));
+        side.setPadding(new Insets(5));
+        side.getStyleClass().add("comparison-side");
+        return side;
+    }
+
+    private static VBox comparisonSection(String title, TextArea area, int rows) {
+        Label heading = new Label(title);
+        area.setPrefRowCount(rows);
+        VBox section = new VBox(2, heading, area);
+        VBox.setVgrow(area, Priority.ALWAYS);
+        return section;
     }
 
     private HBox createStatusBar() {
@@ -326,7 +492,15 @@ public class MiniJajaApp extends Application {
     }
 
     private void newDocument() {
-        newDocument("");
+        newDocument(helloWorldTemplate(untitledNumber));
+    }
+
+    private static String helloWorldTemplate(int documentNumber) {
+        return "class Untitled" + documentNumber + " {\n"
+                + "  main {\n"
+                + "    writeln(\"Hello World!\");\n"
+                + "  }\n"
+                + "}";
     }
 
     private void newDocument(String source) {
@@ -355,11 +529,16 @@ public class MiniJajaApp extends Application {
         document.editor.textProperty().addListener((observable, oldText, newText) -> {
             if (!document.loading) {
                 document.dirty = true;
+                document.diagnostic = null;
+                document.editor.clearErrorHighlight();
+                plainProblemText = null;
                 stopDebugTimeline();
-                document.workflow.invalidateCompiledProgram();
+                projectWorkflow.invalidateCompiledProgram();
+                documents.forEach(item -> item.workflow.invalidateCompiledProgram());
                 memoryInspector.clear();
                 updateTabTitle(document);
-                updateBreakpointLabel();
+                updateBreakpointMenu();
+                renderProblemPanel();
             }
         });
         editorTabs.getTabs().add(tab);
@@ -434,31 +613,285 @@ public class MiniJajaApp extends Application {
         if (document == null) return;
         stopDebugTimeline();
         setStatus("Compiling...");
-        buildLog.setText("Parsing " + document.name + System.lineSeparator()
+        List<MiniJajaService.SourceUnit> sources = currentProjectSources();
+        buildLog.setText("Parsing " + sources.size() + " project source file(s)..." + System.lineSeparator()
                 + "Running semantic checks..." + System.lineSeparator());
-        MiniJajaDocumentWorkflow.ActionResult result = document.workflow.compile(document.editor.getText());
+        MiniJajaDocumentWorkflow.ActionResult result = projectWorkflow.compileProject(sources);
         memoryInspector.clear();
-        updateBreakpointLabel();
+        updateBreakpointMenu();
         if (!result.successful()) {
             buildLog.appendText("Compilation failed." + System.lineSeparator());
-            showError(new MiniJajaException(result.text()));
+            for (EditorDocument item : documents) item.diagnostic = null;
+            plainProblemText = null;
+            EditorDocument target = documentForDiagnostic(result.sourceName(), document);
+            target.diagnostic = new MiniJajaException(result.text(), result.line(), result.column(), target.name);
+            renderProblemPanel();
+            bottomTabs.getSelectionModel().select(1);
+            setStatus("Error");
             return;
         }
-        problems.clear();
+        for (EditorDocument item : documents) {
+            item.diagnostic = null;
+            item.editor.clearErrorHighlight();
+        }
+        plainProblemText = null;
+        renderProblemPanel();
         buildLog.appendText("Compilation successful." + System.lineSeparator());
-        console.appendText("[compile] " + document.name + " succeeded" + System.lineSeparator());
+        appendConsole("[compile] " + sources.size() + " project source file(s) compiled" + System.lineSeparator());
         setStatus("Ready");
         bottomTabs.getSelectionModel().select(0);
     }
 
     private void runCompiledProgram() {
+        if (executionTask != null || comparisonTask != null || currentDocument().isEmpty()) return;
+        List<MiniJajaService.SourceUnit> sources = currentProjectSources();
+        long runId = beginStreamingExecution();
+        appendConsole("[run]" + System.lineSeparator());
+        bottomTabs.getSelectionModel().select(0);
         setStatus("Running...");
+        Task<MiniJajaDocumentWorkflow.ActionResult> task = new Task<>() {
+            @Override
+            protected MiniJajaDocumentWorkflow.ActionResult call() {
+                executionThread = Thread.currentThread();
+                return projectWorkflow.executeCompiledProject(sources,
+                        output -> queueExecutionOutput(runId, output));
+            }
+        };
+        executionTask = task;
+        task.setOnSucceeded(event -> finishExecution(task.getValue(), runId));
+        task.setOnFailed(event -> finishExecutionFailure(task.getException(), runId));
+        task.setOnCancelled(event -> finishStoppedExecution(runId));
+        executionThread = new Thread(executionTask, "MiniJaja-program-execution");
+        executionThread.setDaemon(true);
+        stopExecutionButton.setDisable(false);
+        executionThread.start();
+    }
+
+    private void compareActiveDocument() {
         EditorDocument document = currentDocument().orElse(null);
-        if (document == null) return;
-        MiniJajaDocumentWorkflow.ActionResult result =
-                document.workflow.executeCompiledProgram(document.editor.getText());
+        if (document == null || executionTask != null || comparisonTask != null) return;
+        String source = document.editor.getText();
+        if (source.isBlank()) {
+            showError(new MiniJajaException("The active document is empty."));
+            return;
+        }
+
+        comparisonHeadline.setText("Comparison is running...");
+        comparisonDocument.setText("Active document: " + document.name
+                + " (other open tabs are not included)");
+        clearComparisonDetails();
+        bottomTabs.getSelectionModel().select(4);
+        setStatus("Comparing MiniJaja and JajaCode...");
+
+        Task<ExecutionComparisonResult> task = new Task<>() {
+            @Override
+            protected ExecutionComparisonResult call() {
+                executionThread = Thread.currentThread();
+                return comparisonService.compareProgram(source);
+            }
+        };
+        comparisonTask = task;
+        task.setOnSucceeded(event -> finishComparison(task.getValue(), document.name));
+        task.setOnFailed(event -> finishComparisonFailure(task.getException()));
+        task.setOnCancelled(event -> finishComparisonCancelled());
+        executionThread = new Thread(task, "MiniJaja-execution-comparison");
+        executionThread.setDaemon(true);
+        stopExecutionButton.setDisable(false);
+        executionThread.start();
+    }
+
+    private void finishComparison(ExecutionComparisonResult result, String documentName) {
+        comparisonTask = null;
+        executionThread = null;
+        stopExecutionButton.setDisable(true);
+        renderComparison(result, documentName);
+        bottomTabs.getSelectionModel().select(4);
+        setStatus("Comparison complete");
+    }
+
+    private void finishComparisonFailure(Throwable failure) {
+        comparisonTask = null;
+        executionThread = null;
+        stopExecutionButton.setDisable(true);
+        comparisonHeadline.setText("Comparison failed");
+        setComparisonStatus(comparisonOutputStatus, "Output", "ERROR");
+        setComparisonStatus(comparisonStackStatus, "Stack", "UNAVAILABLE");
+        setComparisonStatus(comparisonHeapStatus, "Heap", "UNAVAILABLE");
+        miniJajaComparisonOutput.setText(failureMessage(failure));
+        bottomTabs.getSelectionModel().select(4);
+        setStatus("Comparison failed");
+    }
+
+    private void finishComparisonCancelled() {
+        comparisonTask = null;
+        executionThread = null;
+        stopExecutionButton.setDisable(true);
+        comparisonHeadline.setText("Comparison stopped");
+        miniJajaComparisonOutput.setText("Execution terminated by user.");
+        jajaCodeComparisonOutput.setText("Execution terminated by user.");
+        setComparisonStatus(comparisonOutputStatus, "Output", "ERROR");
+        setComparisonStatus(comparisonStackStatus, "Stack", "UNAVAILABLE");
+        setComparisonStatus(comparisonHeapStatus, "Heap", "UNAVAILABLE");
+        appendConsole("[stop] Comparison terminated by user" + System.lineSeparator());
+        setStatus("Ready");
+    }
+
+    private void renderComparison(ExecutionComparisonResult result, String documentName) {
+        boolean bothSucceeded = result.miniJajaSucceeded() && result.jajaCodeSucceeded();
+        String outputStatus = !bothSucceeded ? "ERROR"
+                : result.outputMatches() ? "MATCH" : "DIFFERENT";
+        MemorySnapshotComparison.Comparison memory = result.memoryComparison();
+        String stackStatus = !bothSucceeded ? "ERROR"
+                : memory == null ? "UNAVAILABLE" : memory.stackMatches() ? "MATCH" : "DIFFERENT";
+        String heapStatus = !bothSucceeded ? "ERROR"
+                : memory == null ? "UNAVAILABLE" : memory.heapMatches() ? "MATCH" : "DIFFERENT";
+
+        boolean hasDifferent = "DIFFERENT".equals(outputStatus) || "DIFFERENT".equals(stackStatus)
+                || "DIFFERENT".equals(heapStatus);
+        boolean hasError = "ERROR".equals(outputStatus) || "ERROR".equals(stackStatus)
+                || "ERROR".equals(heapStatus) || "UNAVAILABLE".equals(stackStatus)
+                || "UNAVAILABLE".equals(heapStatus);
+        comparisonHeadline.setText(hasError ? "Comparison: EXECUTION ERROR"
+                : hasDifferent ? "Comparison: DIFFERENCES FOUND" : "Comparison: ALL MATCH");
+        comparisonDocument.setText("Active document: " + documentName
+                + (bothSucceeded ? "  •  Memory at the end of main, before cleanup" : ""));
+        setComparisonStatus(comparisonOutputStatus, "Output", outputStatus);
+        setComparisonStatus(comparisonStackStatus, "Stack", stackStatus);
+        setComparisonStatus(comparisonHeapStatus, "Heap", heapStatus);
+
+        jajaCodeComparisonOutput.setText(displayResult(result.jajaCodeResult(), result.jajaCodeError()));
+        miniJajaComparisonOutput.setText(displayResult(result.miniJajaResult(), result.miniJajaError()));
+        MemorySnapshotComparison.Side jajaView = MemorySnapshotComparison.view(result.jajaCodeMemory());
+        MemorySnapshotComparison.Side miniView = MemorySnapshotComparison.view(result.miniJajaMemory());
+        jajaCodeComparisonStack.setText(jajaView.stackText());
+        jajaCodeComparisonHeap.setText(jajaView.heapText());
+        miniJajaComparisonStack.setText(miniView.stackText());
+        miniJajaComparisonHeap.setText(miniView.heapText());
+    }
+
+    private void clearComparisonDetails() {
+        jajaCodeComparisonOutput.clear();
+        jajaCodeComparisonStack.clear();
+        jajaCodeComparisonHeap.clear();
+        miniJajaComparisonOutput.clear();
+        miniJajaComparisonStack.clear();
+        miniJajaComparisonHeap.clear();
+        setComparisonStatus(comparisonOutputStatus, "Output", "—");
+        setComparisonStatus(comparisonStackStatus, "Stack", "—");
+        setComparisonStatus(comparisonHeapStatus, "Heap", "—");
+    }
+
+    private static String displayResult(Object value, String error) {
+        String text = value == null ? "" : value.toString();
+        if (error != null) {
+            if (!text.isEmpty() && !text.endsWith("\n")) text += System.lineSeparator();
+            return text + "ERROR: " + error;
+        }
+        return text.isEmpty() ? "<empty output>" : text;
+    }
+
+    private static String failureMessage(Throwable failure) {
+        return failure == null || failure.getMessage() == null
+                ? "Unknown comparison error." : failure.getMessage();
+    }
+
+    private static void setComparisonStatus(Label label, String name, String value) {
+        label.setText(name + ": " + value);
+        label.getStyleClass().removeAll("comparison-match", "comparison-different", "comparison-error");
+        label.getStyleClass().add(switch (value) {
+            case "MATCH" -> "comparison-match";
+            case "DIFFERENT" -> "comparison-different";
+            case "ERROR", "UNAVAILABLE" -> "comparison-error";
+            default -> "comparison-neutral";
+        });
+    }
+
+    private long beginStreamingExecution() {
+        synchronized (pendingRunOutputLock) {
+            executionGeneration++;
+            pendingRunOutput.setLength(0);
+            runOutputFlushScheduled = false;
+            pendingRunOutputTruncated = false;
+            return executionGeneration;
+        }
+    }
+
+    private void queueExecutionOutput(long runId, String text) {
+        boolean scheduleFlush = false;
+        synchronized (pendingRunOutputLock) {
+            if (runId != executionGeneration) return;
+            pendingRunOutput.append(text);
+            if (pendingRunOutput.length() > MAX_PENDING_RUN_OUTPUT_CHARS) {
+                int excess = pendingRunOutput.length() - MAX_PENDING_RUN_OUTPUT_CHARS;
+                int nextLine = pendingRunOutput.indexOf(System.lineSeparator(), excess);
+                int removeThrough = nextLine < 0 ? excess : nextLine + System.lineSeparator().length();
+                pendingRunOutput.delete(0, removeThrough);
+                pendingRunOutputTruncated = true;
+            }
+            if (!runOutputFlushScheduled) {
+                runOutputFlushScheduled = true;
+                scheduleFlush = true;
+            }
+        }
+        if (scheduleFlush) javafx.application.Platform.runLater(() -> flushExecutionOutput(runId));
+    }
+
+    private void flushExecutionOutput(long runId) {
+        String batch;
+        boolean truncated;
+        synchronized (pendingRunOutputLock) {
+            if (runId != executionGeneration) return;
+            batch = pendingRunOutput.toString();
+            pendingRunOutput.setLength(0);
+            truncated = pendingRunOutputTruncated;
+            pendingRunOutputTruncated = false;
+            runOutputFlushScheduled = false;
+        }
+        appendExecutionOutput(batch, truncated);
+    }
+
+    private void finishStreamingExecution(long runId) {
+        String batch;
+        boolean truncated;
+        synchronized (pendingRunOutputLock) {
+            if (runId != executionGeneration) return;
+            executionGeneration++;
+            batch = pendingRunOutput.toString();
+            pendingRunOutput.setLength(0);
+            truncated = pendingRunOutputTruncated;
+            pendingRunOutputTruncated = false;
+            runOutputFlushScheduled = false;
+        }
+        appendExecutionOutput(batch, truncated);
+    }
+
+    private void appendExecutionOutput(String batch, boolean truncated) {
+        if (truncated) {
+            appendConsole("[earlier output trimmed while the program was running]"
+                    + System.lineSeparator());
+        }
+        if (!batch.isEmpty()) appendConsole(batch);
+    }
+
+    private void stopExecution() {
+        Task<MiniJajaDocumentWorkflow.ActionResult> running = executionTask;
+        Task<ExecutionComparisonResult> comparing = comparisonTask;
+        Thread worker = executionThread;
+        if (running == null && comparing == null) return;
+        if (running != null) running.cancel(true);
+        if (comparing != null) comparing.cancel(true);
+        if (worker != null) worker.interrupt();
+    }
+
+    private void finishExecution(MiniJajaDocumentWorkflow.ActionResult result, long runId) {
+        finishStreamingExecution(runId);
+        executionTask = null;
+        executionThread = null;
+        stopExecutionButton.setDisable(true);
         if (result.successful()) {
-            console.appendText("[run]" + System.lineSeparator() + result.text() + System.lineSeparator());
+            if (!result.text().isEmpty() && !result.text().endsWith(System.lineSeparator())) {
+                appendConsole(System.lineSeparator());
+            }
             refreshMemoryView();
             bottomTabs.getSelectionModel().select(0);
             setStatus("Ready");
@@ -467,13 +900,31 @@ public class MiniJajaApp extends Application {
         }
     }
 
+    private void finishExecutionFailure(Throwable failure, long runId) {
+        finishStreamingExecution(runId);
+        executionTask = null;
+        executionThread = null;
+        stopExecutionButton.setDisable(true);
+        showError(new MiniJajaException("Execution failed: "
+                + (failure == null ? "unknown error" : failure.getMessage())));
+        setStatus("Ready");
+    }
+
+    private void finishStoppedExecution(long runId) {
+        finishStreamingExecution(runId);
+        executionTask = null;
+        executionThread = null;
+        stopExecutionButton.setDisable(true);
+        appendConsole("[stop] Execution terminated by user" + System.lineSeparator());
+        setStatus("Ready");
+    }
+
     private void showJajaCode() {
         EditorDocument document = currentDocument().orElse(null);
         if (document == null) return;
-        MiniJajaDocumentWorkflow.ActionResult result =
-                document.workflow.showJajaCode(document.editor.getText());
+        MiniJajaDocumentWorkflow.ActionResult result = projectWorkflow.showJajaCodeProject(currentProjectSources());
         if (result.successful()) {
-            console.appendText(result.text() + System.lineSeparator());
+            appendConsole(result.text() + System.lineSeparator());
             bottomTabs.getSelectionModel().select(0);
             setStatus("Ready");
         } else {
@@ -488,7 +939,7 @@ public class MiniJajaApp extends Application {
         MiniJajaDocumentWorkflow.ActionResult result =
                 document.workflow.evaluateExpression(document.editor.getText());
         if (result.successful()) {
-            console.appendText("[expression]" + System.lineSeparator()
+            appendConsole("[expression]" + System.lineSeparator()
                     + result.text() + System.lineSeparator());
             bottomTabs.getSelectionModel().select(0);
             setStatus("Ready");
@@ -582,10 +1033,103 @@ public class MiniJajaApp extends Application {
         return area;
     }
 
+    private static TextArea comparisonArea(String id) {
+        TextArea area = outputArea();
+        area.setWrapText(true);
+        area.setId(id);
+        return area;
+    }
+
     private void showError(MiniJajaException ex) {
-        problems.setText(ex.getMessage());
+        plainProblemText = ex.getMessage();
+        renderProblemPanel();
         bottomTabs.getSelectionModel().select(1);
         setStatus("Error");
+    }
+
+    private List<MiniJajaService.SourceUnit> currentProjectSources() {
+        List<MiniJajaService.SourceUnit> sources = new ArrayList<>();
+        EditorDocument active = currentDocument().orElse(null);
+        if (active == null) return sources;
+        addSourceIfPresent(sources, active);
+        for (EditorDocument document : documents) {
+            if (document != active) addSourceIfPresent(sources, document);
+        }
+        if (sources.isEmpty()) sources.add(new MiniJajaService.SourceUnit(active.name, active.editor.getText()));
+        return List.copyOf(sources);
+    }
+
+    private static void addSourceIfPresent(List<MiniJajaService.SourceUnit> sources, EditorDocument document) {
+        String source = document.editor.getText();
+        if (!source.isBlank()) sources.add(new MiniJajaService.SourceUnit(document.name, source));
+    }
+
+    private EditorDocument documentForDiagnostic(String sourceName, EditorDocument fallback) {
+        if (sourceName != null) {
+            for (EditorDocument document : documents) {
+                if (document.name.equals(sourceName)
+                        || (document.file != null && document.file.toString().equals(sourceName))) return document;
+            }
+        }
+        return fallback;
+    }
+
+    private void renderProblemPanel() {
+        problemLinks.getChildren().clear();
+        List<String> messages = new ArrayList<>();
+        if (plainProblemText != null && !plainProblemText.isBlank()) messages.add(plainProblemText);
+        for (EditorDocument document : documents) {
+            MiniJajaException diagnostic = document.diagnostic;
+            if (diagnostic == null) continue;
+            if (diagnostic.line() > 0) {
+                String summary = conciseDiagnostic(diagnostic.getMessage());
+                String location = document.name + ":" + diagnostic.line() + ":" + diagnostic.column();
+                Hyperlink link = new Hyperlink(location + ": " + summary);
+                link.setTooltip(new Tooltip(diagnostic.getMessage()));
+                link.setId("problem-link-" + problemLinks.getChildren().size());
+                link.setOnAction(event -> {
+                    editorTabs.getSelectionModel().select(document.tab);
+                    document.editor.goToLine(diagnostic.line(), diagnostic.column());
+                });
+                problemLinks.getChildren().add(link);
+            } else {
+                messages.add(document.name + ": " + conciseDiagnostic(diagnostic.getMessage()));
+            }
+        }
+        boolean hasLinks = !problemLinks.getChildren().isEmpty();
+        if (hasLinks && messages.isEmpty()) messages.add("Hover over an error above for details.");
+        problems.setText(String.join(System.lineSeparator(), messages));
+        problemLinkScroll.setVisible(hasLinks);
+        problemLinkScroll.setManaged(hasLinks);
+    }
+
+    private static String conciseDiagnostic(String message) {
+        if (message == null || message.isBlank()) return "Compilation error";
+        if (message.startsWith("Syntax error:")) return conciseSyntaxDiagnostic(message);
+        String firstLine = message.lines().findFirst().orElse(message).trim();
+        return firstLine.length() <= 100 ? firstLine : firstLine.substring(0, 97) + "...";
+    }
+
+    private static String conciseSyntaxDiagnostic(String message) {
+        String firstLine = message.lines().findFirst().orElse("");
+        int encounteredAt = firstLine.toLowerCase().indexOf("encountered");
+        if (encounteredAt < 0) return "Syntax error";
+
+        String tokenDescription = firstLine.substring(encounteredAt + "encountered".length()).trim();
+        int locationAt = tokenDescription.toLowerCase().indexOf(" at line ");
+        if (locationAt >= 0) tokenDescription = tokenDescription.substring(0, locationAt).trim();
+
+        Matcher namedToken = Pattern.compile("\"[^\"]*\"\\s+\"([^\"]+)\"").matcher(tokenDescription);
+        if (namedToken.find()) tokenDescription = namedToken.group(1).trim();
+        else {
+            Matcher sourceToken = Pattern.compile("\"([^\"]+)\"").matcher(tokenDescription);
+            if (sourceToken.find()) tokenDescription = sourceToken.group(1).trim();
+        }
+
+        if (tokenDescription.isBlank() || tokenDescription.equals("<EOF>")) {
+            tokenDescription = "end of input";
+        }
+        return "Syntax error: unexpected " + tokenDescription;
     }
 
     private void setStatus(String message) {
@@ -614,6 +1158,7 @@ public class MiniJajaApp extends Application {
         private boolean loading;
         private final MiniJajaDocumentWorkflow workflow;
         private Tab tab;
+        private MiniJajaException diagnostic;
 
         private EditorDocument(LineNumberedTextArea editor, Path file, String name,
                                MiniJajaDocumentWorkflow workflow) {

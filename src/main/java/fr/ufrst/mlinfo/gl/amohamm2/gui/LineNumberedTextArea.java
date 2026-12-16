@@ -30,6 +30,7 @@ public final class LineNumberedTextArea extends HBox {
     private final Label prompt = new Label();
     private final List<Boolean> blockCommentAtLineEnd = new ArrayList<>(List.of(false));
     private String previousText = "";
+    private int errorLine = -1;
 
     public LineNumberedTextArea() {
         getStyleClass().add("line-numbered-editor");
@@ -99,6 +100,38 @@ public final class LineNumberedTextArea extends HBox {
 
     public void requestEditorFocus() {
         textArea.requestFocus();
+    }
+
+    public void goToLine(int oneBasedLine, int oneBasedColumn) {
+        int line = Math.max(0, Math.min(oneBasedLine - 1, textArea.getParagraphs().size() - 1));
+        int start = textArea.getAbsolutePosition(line, 0);
+        int lineLength = textArea.getParagraph(line).length();
+        int column = Math.max(0, Math.min(oneBasedColumn - 1, lineLength));
+        textArea.showParagraphInViewport(line);
+        textArea.moveTo(start + column);
+        highlightErrorLine(oneBasedLine);
+        textArea.requestFocus();
+    }
+
+    public void highlightErrorLine(int oneBasedLine) {
+        clearErrorHighlight();
+        errorLine = oneBasedLine - 1;
+        if (errorLine >= 0 && errorLine < textArea.getParagraphs().size()) {
+            textArea.setParagraphStyle(errorLine, List.of("error-line"));
+        } else {
+            errorLine = -1;
+        }
+    }
+
+    public void clearErrorHighlight() {
+        if (errorLine >= 0 && errorLine < textArea.getParagraphs().size()) {
+            textArea.setParagraphStyle(errorLine, List.of());
+        }
+        errorLine = -1;
+    }
+
+    public boolean hasErrorHighlightAt(int oneBasedLine) {
+        return errorLine == oneBasedLine - 1;
     }
 
     private void restyleAfterChange(List<PlainTextChange> changes) {

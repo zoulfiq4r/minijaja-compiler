@@ -15,8 +15,25 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.concurrent.CancellationException;
+import java.util.function.Consumer;
 
 public class MiniJajaService {
+    private static final Pattern SOURCE_LOCATION = Pattern.compile("line\\s+(\\d+),\\s*column\\s+(\\d+)", Pattern.CASE_INSENSITIVE);
+
+    public record SourceUnit(String name, String source) {
+        public SourceUnit {
+            if (name == null || name.isBlank()) name = "<memory>";
+            if (source == null) source = "";
+        }
+    }
+
+    private record SourceRange(SourceUnit unit, int firstLine, int lastLine) { }
+    private record SourceBundle(String source, List<SourceRange> ranges) { }
 
     public String load(Path file) throws MiniJajaException {
         try {
@@ -44,6 +61,25 @@ public class MiniJajaService {
     }
 
     public JajaCodeProgram compileProgram(String source) throws MiniJajaException {
+        return compileSources(List.of(new SourceUnit("<memory>", source)));
+    }
+
+    /** Compiles all source files as one MiniJaja project. The first file supplies the entry main. */
+    public JajaCodeProgram compile(List<String> sources) throws MiniJajaException {
+        List<SourceUnit> units = new ArrayList<>();
+        for (int index = 0; index < sources.size(); index++) {
+            units.add(new SourceUnit("Source " + (index + 1), sources.get(index)));
+        }
+        return compileSources(units);
+    }
+
+    /** Compiles named source files and maps diagnostics back to the file and local line. */
+    public JajaCodeProgram compileSources(List<SourceUnit> sources) throws MiniJajaException {
+        if (sources == null || sources.isEmpty()) {
+            throw new MiniJajaException("There are no source files to compile.");
+        }
+        SourceBundle bundle = combineSources(sources);
+        String source = bundle.source();
         if (source == null || source.isBlank()) {
             throw new MiniJajaException(
                 "There is no program to compile."
@@ -62,14 +98,52 @@ public class MiniJajaService {
             ).parseProgram());
 
         } catch (ParseException | TokenMgrError e) {
-            throw new MiniJajaException(
-                "Syntax error: " + e.getMessage()
-                        + " Compile expects a complete class-wrapped MiniJaja program; "
-                        + "use Evaluate Expression for standalone arithmetic or logical input."
-            );
+            int[] position = parsePosition(e.getMessage());
+            throw mapPosition(new MiniJajaException(
+                    "Syntax error: " + e.getMessage()
+                            + " Compile expects a complete class-wrapped MiniJaja program; "
+                            + "use Evaluate Expression for standalone arithmetic or logical input.",
+                    position[0], position[1]), bundle);
         } catch (MiniJajaSemanticException e) {
-            throw new MiniJajaException("Semantic error: " + e.getMessage());
+            throw mapPosition(new MiniJajaException("Semantic error: " + e.getMessage(),
+                    e.line(), e.column()), bundle);
         }
+    }
+
+    private static SourceBundle combineSources(List<SourceUnit> sources) {
+        StringBuilder combined = new StringBuilder();
+        List<SourceRange> ranges = new ArrayList<>();
+        int nextLine = 1;
+        for (SourceUnit unit : sources) {
+            int firstLine = nextLine;
+            combined.append(unit.source());
+            for (int index = 0; index < unit.source().length(); index++) {
+                if (unit.source().charAt(index) == '\n') nextLine++;
+            }
+            if (!unit.source().endsWith("\n")) {
+                combined.append(System.lineSeparator());
+                nextLine++;
+            }
+            ranges.add(new SourceRange(unit, firstLine, nextLine - 1));
+        }
+        return new SourceBundle(combined.toString(), List.copyOf(ranges));
+    }
+
+    private static MiniJajaException mapPosition(MiniJajaException error, SourceBundle bundle) {
+        if (error.line() < 1) return error;
+        for (SourceRange range : bundle.ranges()) {
+            if (error.line() >= range.firstLine() && error.line() <= range.lastLine()) {
+                return new MiniJajaException(error.getMessage(), error.line() - range.firstLine() + 1,
+                        error.column(), range.unit().name());
+            }
+        }
+        return error;
+    }
+
+    private static int[] parsePosition(String message) {
+        Matcher matcher = SOURCE_LOCATION.matcher(message == null ? "" : message);
+        if (!matcher.find()) return new int[] {0, 0};
+        return new int[] {Integer.parseInt(matcher.group(1)), Integer.parseInt(matcher.group(2))};
     }
 
     public String executeCompiledProgram(JajaCodeProgram program) throws MiniJajaException {
@@ -78,12 +152,20 @@ public class MiniJajaService {
 
     public ProgramExecutionResult executeCompiledProgramWithSnapshot(JajaCodeProgram program)
             throws MiniJajaException {
+        return executeCompiledProgramWithSnapshot(program, null);
+    }
+
+    public ProgramExecutionResult executeCompiledProgramWithSnapshot(JajaCodeProgram program,
+                                                                        Consumer<String> outputListener)
+            throws MiniJajaException {
         requireProgramArtifact(program, "execute");
         try {
-            JajaCodeInterpreter.DebugSession session = new JajaCodeInterpreter().startDebug(program);
-            while (!session.isCompleted()) session.step();
-            return new ProgramExecutionResult(String.valueOf(session.result()), session.snapshot().memory());
+            JajaCodeInterpreter.DebugSession session =
+                    new JajaCodeInterpreter().startDebug(program, outputListener);
+            session.runToCompletion();
+            return new ProgramExecutionResult(String.valueOf(session.result()), session.programMemory());
         } catch (RuntimeException e) {
+            if (e instanceof CancellationException) throw e;
             throw new MiniJajaException("Execution failed: " + e.getMessage());
         }
     }
@@ -92,7 +174,13 @@ public class MiniJajaService {
 
     public String inspectJajaCode(JajaCodeProgram program) throws MiniJajaException {
         requireProgramArtifact(program, "inspect");
-        return "Generated JajaCode:" + System.lineSeparator() + program;
+        StringBuilder text = new StringBuilder();
+        if (program.classes().size() > 1) {
+            for (var definition : program.classes()) {
+                text.append("class ").append(definition.name()).append(System.lineSeparator());
+            }
+        }
+        return text.append("Generated JajaCode:").append(System.lineSeparator()).append(program).toString();
     }
 
     /** Compiles and evaluates one standalone arithmetic/logical expression. */

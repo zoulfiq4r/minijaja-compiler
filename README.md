@@ -35,7 +35,7 @@ behavior each suite verifies.
 | Semantic checker | `TypedDeclTest`, `MiniJajaCompilerTest`, and battery cases BAT-10 to BAT-13 check declarations, definite assignment, argument validation, and constant reassignment. | Invalid programs should fail at semantic checking with the relevant diagnostic. |
 | Memory and heap | `MemoryContractTest`, `QuadrupletTest`, `MemoryArrayTest`, `MemoryMethodTest`, `HeapTest`, and `MemorySnapshotTest` cover stack order and indexing, typed access, scope cleanup, heap bounds, collection, and snapshots. | An invalid write or scope transition can corrupt state that later instructions depend on. |
 | Direct interpreter | `MiniJajaLanguageTest`, `LanguageParityTest`, and the battery exercise branch outcomes, zero and multiple loop iterations, recursion, arrays and runtime errors. | Complete programs exercise visitor behavior, output order, and shared runtime defects. |
-| Compiler and JajaCode VM | `MiniJajaCompilerTest` and `JajaCodeInterpreterTest` verify jump targets, operand validation, stack underflow, isolated instruction effects, debug snapshots and result contracts. `LanguageParityTest` and the battery check exact output in both modes. | Instruction assertions locate translation defects. Independent expected outputs also detect mistakes shared by both runtimes. |
+| Compiler and JajaCode VM | `JajaCodeConformanceTest` checks the 24 instructions on slides 62–63 and steps through the call and return. `MiniJajaCompilerTest` and `JajaCodeInterpreterTest` check jumps, operands and stack errors. `LanguageParityTest` and the battery compare output, stack and heap. | Matching the listing checks how the compiler translates a program. Stepping checks what each instruction does. |
 | Workbench workflow and file service | `MiniJajaDocumentWorkflowTest` and `MiniJajaServiceTest` check per-document artifact lifetime, file I/O, failure routing and debugger state. | Tests can identify storage and state errors at the action that causes them. |
 | Editor and UI | `MiniJajaHighlighterTest` checks token styling and comment state after an edit. `MiniJajaAppTestFX` checks the real workbench controls and user-visible outcomes. | Syntax styling and UI wiring require observable assertions at the editor and control levels. |
 
@@ -45,7 +45,7 @@ Baseline commit `15205a9` on `main`. Both runs used Maven 3.9.12 and
 OpenJDK 25.0.5.1 on Linux ARM64. The baseline passed all 158 tests. The
 implementation run recorded **220** cases, with **217** passing,
 zero failures or errors, and three known discrepancies tracked as skipped in the
-normal suite. The strict run below records those three as failures.
+normal suite. These figures describe the earlier coverage run. Section 3 gives the latest battery results.
 
 | Scope | Methods, before → after | Lines, before → after | Branches, before → after |
 | --- | --- | --- | --- |
@@ -70,13 +70,11 @@ legacy `App.main` launcher. The 90.2% subtotal leaves 55 JaCoCo method
 entries unexecuted. That count includes synthetic and fallback entries, and
 the report does not establish that each is reachable from the workbench.
 
-GitLab now publishes Surefire XML and JaCoCo artifacts and runs the scanner
-in the same job that compiled and tested the project. The job checks for
-the JaCoCo XML and compiled classes before scanning. When `SONAR_TOKEN`
-is available, the scanner imports the XML and waits for the quality gate.
-The YAML and shell syntax and local report generation were verified. A
-token-enabled GitLab run is still needed to verify the server import and
-quality gate. [SonarScanner for Maven documentation](https://docs.sonarsource.com/sonarqube-server/analyzing-source-code/scanners/sonarscanner-for-maven)
+The GitLab test job publishes Surefire and JaCoCo reports. The quality job
+downloads the JaCoCo XML, rebuilds the project with tests skipped and runs
+SonarScanner for Maven. Deployment requires a passing quality gate.
+See the [SonarQube setup](docs/ci-release-setup.md#sonarqube-quality-gate)
+for the project key and required permissions.
 
 ## 2. Acceptance suites and rationales
 
@@ -112,22 +110,24 @@ Both runtimes initially failed all six at the opening block comment. The
 lexer now accepts line and block comments, with regression tests for division
 next to a comment, literal delimiters in a string, and unfinished comments.
 
-In the post-fix strict run, **3 of 6** supplied cases met the documented
-expectations. Both execution modes produced the same result in every case.
+The strict run passed **6 of 6** supplied cases. Four programs completed
+with matching output, stack and heap. Both modes reported the expected
+diagnostic for each of the other two programs.
+
+**Compare** shows memory at the end of `main`, before cleanup. This keeps local
+variables and array contents visible. **Debug** shows the actual stack after
+each instruction. Each `swap` followed by `pop` removes the cell below the
+result. The final `pop` removes the zero left by `main`, so the stack is empty
+at `jcstop`.
 
 | ID | Supplied file | Expected outcome | Observed outcome in both modes | Result |
 | --- | --- | --- | --- | --- |
-| SUP-01 | `0.mjj` | Semantic rejection. The source increments a potentially uninitialized `x` and also references undeclared `z`. | `MiniJajaSemanticException` reports uninitialized `x` first. | Pass |
-| SUP-02 | `1.mjj` | Print `x (8) = 8` and `x (11) = 11` on separate lines. | Semantic checking rejects `x++` on a path where `x` has no prior assignment. | Fail, DEF-02 |
+| SUP-01 | `0.mjj` | Reject the undeclared identifier `z`. | Semantic checking identifies `z` before execution. | Pass |
+| SUP-02 | `1.mjj` | Print `x (8) = 8` and `x (11) = 11` on separate lines. | Both lines match. | Pass |
 | SUP-03 | `fact.mjj` | Print `x(5040) = 5040`. | Exact expected line. | Pass |
 | SUP-04 | `quick_sort.mjj` | Print the original 20 values, then print them in ascending order. | Exact expected lines, ending in `52 62` on the sorted line. Both lines retain the source program’s trailing spaces. | Pass |
-| SUP-05 | `synonymie.mjj` | Print both arrays described in the comments after assignment by alias. | Semantic checking rejects `t = t1` because `t` must be indexed when assigned. | Fail, DEF-03 |
-| SUP-06 | `tas.mjj` | Report the allocation failure described at the final `g()` call. | Program finishes with no output. The current heap has no fixed capacity limit. | Fail, DEF-04 |
-
-DEF-02 through DEF-04 track differences from the supplied programs' intended
-behavior. DEF-02 involves definite assignment, DEF-03 involves array aliases,
-and DEF-04 involves fixed-capacity heap semantics. The source files and strict
-expectations remain available to reproduce each discrepancy.
+| SUP-05 | `synonymie.mjj` | Print both arrays described in the comments after assignment by alias. | Both arrays match, including the updates at indices 3 and 7. | Pass |
+| SUP-06 | `tas.mjj` | Report the allocation failure at the final `g()` call. | The request for 256 cells fails with 257 of 512 cells in use. | Pass |
 
 ### Project regression battery
 
@@ -137,7 +137,7 @@ against the case expectation. It checks exact output for successful programs
 and the exception class plus a diagnostic fragment where applicable for
 rejected programs.
 
-The strict run passed **14 of 14** project cases, for **17 of 20** cases
+The strict run passed **16 of 16** project cases, for **22 of 22** cases
 across both batteries. The results below apply to both
 execution modes. Successful values are exact output. Error text is included
 where specified in the manifest.
@@ -158,6 +158,8 @@ where specified in the manifest.
 | BAT-13 | Reassignment of a constant | `MiniJajaSemanticException`, cannot be reassigned | Same | Pass |
 | BAT-14 | Division by zero | `ArithmeticException`, Division by zero | Same | Pass |
 | BAT-15 | Array index equal to its length | `IndexOutOfBoundsException`, out of bounds for length 2 | Same | Pass |
+| REG-01 | Array initializer and alias assignment | `9` | `9` | Pass |
+| REG-02 | Method reads the updated class field | `2` | `2` | Pass |
 
 ## Getting started
 

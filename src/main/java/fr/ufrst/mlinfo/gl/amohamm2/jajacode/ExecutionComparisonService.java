@@ -1,5 +1,7 @@
 package fr.ufrst.mlinfo.gl.amohamm2.jajacode;
 
+import fr.ufrst.mlinfo.gl.amohamm2.interpreter.MiniJajaInterpreter;
+import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.MiniJajaParser;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.SimpleNode;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.TokenMgrError;
@@ -7,6 +9,7 @@ import fr.ufrst.mlinfo.gl.amohamm2.semantics.MiniJajaSemanticChecker;
 
 import java.io.StringReader;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
 
 /** Runs the same MiniJaja program or expression through both MiniJaja and JajaCode and compares outcomes. */
 public final class ExecutionComparisonService {
@@ -29,15 +32,19 @@ public final class ExecutionComparisonService {
     private final ProgramCompiler compiler;
     private final ExpressionCompiler expressionCompiler;
     private final ProgramExecutor jajaCodeExecutor;
+    private final JajaCodeInterpreter snapshotInterpreter;
 
     public ExecutionComparisonService() {
         this(new MiniJajaCompiler(), new JajaCodeInterpreter());
     }
 
     public ExecutionComparisonService(MiniJajaCompiler compiler, JajaCodeInterpreter jajaCodeInterpreter) {
-        this(Objects.requireNonNull(compiler, "compiler must not be null")::compile,
-                compiler::compileExpression,
-                Objects.requireNonNull(jajaCodeInterpreter, "jajaCodeInterpreter must not be null")::execute);
+        MiniJajaCompiler checkedCompiler = Objects.requireNonNull(compiler, "compiler must not be null");
+        this.snapshotInterpreter = Objects.requireNonNull(jajaCodeInterpreter,
+                "jajaCodeInterpreter must not be null");
+        this.compiler = checkedCompiler::compile;
+        this.expressionCompiler = checkedCompiler::compileExpression;
+        this.jajaCodeExecutor = this.snapshotInterpreter::execute;
     }
 
     ExecutionComparisonService(ProgramCompiler compiler, ExpressionCompiler expressionCompiler,
@@ -45,6 +52,7 @@ public final class ExecutionComparisonService {
         this.compiler = Objects.requireNonNull(compiler, "compiler must not be null");
         this.expressionCompiler = Objects.requireNonNull(expressionCompiler, "expressionCompiler must not be null");
         this.jajaCodeExecutor = Objects.requireNonNull(jajaCodeExecutor, "jajaCodeExecutor must not be null");
+        this.snapshotInterpreter = null;
     }
 
     /** Compares MiniJaja AST interpretation against JajaCode compilation and VM execution for a full class program. */
@@ -55,26 +63,48 @@ public final class ExecutionComparisonService {
 
         Object miniJajaResult = null;
         String miniJajaError = null;
+        Memory.Snapshot miniJajaMemory = null;
+        MiniJajaInterpreter astInterpreter = new MiniJajaInterpreter();
+        boolean astExecutionStarted = false;
         try {
             SimpleNode parsed = new MiniJajaParser(new StringReader(source)).parseProgram();
             MiniJajaSemanticChecker.check(parsed);
-            miniJajaResult = String.valueOf(parsed.evaluate());
+            astExecutionStarted = true;
+            miniJajaResult = String.valueOf(astInterpreter.execute(parsed));
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (Exception | TokenMgrError t) {
             miniJajaError = formatThrowable(t);
+            if (astExecutionStarted) miniJajaResult = astInterpreter.output();
+        } finally {
+            if (astExecutionStarted) miniJajaMemory = astInterpreter.programMemory();
         }
 
         JajaCodeProgram program = null;
         Object jajaCodeResult = null;
         String jajaCodeError = null;
+        Memory.Snapshot jajaCodeMemory = null;
+        JajaCodeInterpreter.DebugSession session = null;
         try {
             program = compiler.compile(source);
-            jajaCodeResult = String.valueOf(jajaCodeExecutor.execute(program));
+            if (snapshotInterpreter != null) {
+                session = snapshotInterpreter.startDebug(program);
+                session.runToCompletion();
+                jajaCodeResult = String.valueOf(session.result());
+            } else {
+                jajaCodeResult = String.valueOf(jajaCodeExecutor.execute(program));
+            }
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (Exception | TokenMgrError t) {
             jajaCodeError = formatThrowable(t);
+            if (session != null) jajaCodeResult = session.outputSoFar();
+        } finally {
+            if (session != null) jajaCodeMemory = session.programMemory();
         }
 
-        return buildResult(source, JajaCodeProgram.Kind.PROGRAM,
-                miniJajaResult, miniJajaError, program, jajaCodeResult, jajaCodeError);
+        return buildResult(source, JajaCodeProgram.Kind.PROGRAM, miniJajaResult, miniJajaError,
+                program, jajaCodeResult, jajaCodeError, miniJajaMemory, jajaCodeMemory);
     }
 
     /** Compares MiniJaja expression evaluation against JajaCode expression compilation and VM execution. */
@@ -115,6 +145,21 @@ public final class ExecutionComparisonService {
             Object jajaCodeResult,
             String jajaCodeError) {
 
+        return buildResult(source, kind, miniJajaResult, miniJajaError, program,
+                jajaCodeResult, jajaCodeError, null, null);
+    }
+
+    private static ExecutionComparisonResult buildResult(
+            String source,
+            JajaCodeProgram.Kind kind,
+            Object miniJajaResult,
+            String miniJajaError,
+            JajaCodeProgram program,
+            Object jajaCodeResult,
+            String jajaCodeError,
+            Memory.Snapshot miniJajaMemory,
+            Memory.Snapshot jajaCodeMemory) {
+
         boolean miniOk = miniJajaError == null;
         boolean jajaOk = jajaCodeError == null;
 
@@ -124,15 +169,27 @@ public final class ExecutionComparisonService {
                     ? "Both MiniJaja and JajaCode produced: " + formatInline(miniJajaResult)
                     : "Result mismatch — MiniJaja produced <" + miniJajaResult
                       + "> but JajaCode produced <" + jajaCodeResult + ">";
+            if (miniJajaMemory != null && jajaCodeMemory != null) {
+                var memory = MemorySnapshotComparison.compare(miniJajaMemory, jajaCodeMemory);
+                if (!memory.stackMatches() || !memory.heapMatches()) {
+                    equal = false;
+                    summary += " | Memory before cleanup: stack " + (memory.stackMatches() ? "matches" : "differs")
+                            + ", heap " + (memory.heapMatches() ? "matches" : "differs");
+                }
+            }
             return new ExecutionComparisonResult(
-                    source, kind, equal, miniJajaResult, null, program, jajaCodeResult, null, summary);
+                    source, kind, equal, miniJajaResult, null, program, jajaCodeResult, null, summary,
+                    miniJajaMemory, jajaCodeMemory);
         }
 
         if (!miniOk && !jajaOk) {
-            String summary = "Both executions failed — MiniJaja: [" + miniJajaError
+            boolean equal = miniJajaError.equals(jajaCodeError) && Objects.equals(miniJajaResult, jajaCodeResult);
+            String summary = (equal ? "Both executions failed" : "Different errors or output before failure")
+                    + " — MiniJaja: [" + miniJajaError
                     + "] | JajaCode: [" + jajaCodeError + "]";
             return new ExecutionComparisonResult(
-                    source, kind, true, null, miniJajaError, program, null, jajaCodeError, summary);
+                    source, kind, equal, miniJajaResult, miniJajaError, program, jajaCodeResult, jajaCodeError, summary,
+                    miniJajaMemory, jajaCodeMemory);
         }
 
         String summary = miniOk
@@ -141,7 +198,8 @@ public final class ExecutionComparisonService {
                 : "Execution mismatch — MiniJaja failed with <" + miniJajaError
                   + "> while JajaCode succeeded with: " + jajaCodeResult;
         return new ExecutionComparisonResult(
-                source, kind, false, miniJajaResult, miniJajaError, program, jajaCodeResult, jajaCodeError, summary);
+                source, kind, false, miniJajaResult, miniJajaError, program, jajaCodeResult, jajaCodeError, summary,
+                miniJajaMemory, jajaCodeMemory);
     }
 
     private static String formatInline(Object value) {

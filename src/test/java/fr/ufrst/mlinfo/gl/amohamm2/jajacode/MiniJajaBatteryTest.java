@@ -47,6 +47,11 @@ class MiniJajaBatteryTest {
             assumeTrue(false, () -> id + " differs from the expected outcome. " + actual.summary());
         }
         expected.verifyBoth(id + " " + actual.summary(), actual);
+        assertTrue(actual.matched(), () -> id + " " + actual.summary());
+        if (expected.errorType() == null) {
+            assertNotNull(actual.miniJajaMemory());
+            assertNotNull(actual.jajaCodeMemory());
+        }
     }
 
     private record Outcome(String errorType, String value) {

@@ -112,6 +112,52 @@ class ResultComparisonHelperTest {
     }
 
     @Test
+    void comparesTheWholeOutputEvenBeyondTheLiveConsoleLimit() {
+        String chunk = "0123456789".repeat(100);
+        var result = new ExecutionComparisonService().compareProgram("""
+                class Large {
+                    main {
+                        int i = 0;
+                        write("start");
+                        while (1000 > i) { write("%s"); i++; };
+                    }
+                }
+                """.formatted(chunk));
+        assertTrue(result.outputMatches());
+        assertEquals(1_000_005, result.jajaCodeResult().toString().length());
+        assertTrue(result.jajaCodeResult().toString().startsWith("start"));
+    }
+
+    @Test
+    void comparesBothTheErrorAndAnyOutputAlreadyWritten() {
+        String source = "class C { main { write(7); write(1 / 0); } }";
+        var result = helper.assertBothProgramsFail(source);
+        assertTrue(result.matched());
+        assertEquals("7", result.miniJajaResult());
+        assertEquals("7", result.jajaCodeResult());
+
+        var differentError = new ExecutionComparisonService(new MiniJajaCompiler()::compile,
+                new MiniJajaCompiler()::compileExpression,
+                program -> { throw new IllegalStateException("stack underflow"); });
+        assertFalse(differentError.compareProgram("class C { main { write(1 / 0); } }").matched());
+        assertFalse(differentError.compareExpression("1 / 0").matched());
+    }
+
+    @Test
+    void cancelledComparisonNeverStartsTheSecondExecution() {
+        var comparison = new ExecutionComparisonService(
+                source -> { throw new AssertionError("Compilation should not start after cancellation"); },
+                new MiniJajaCompiler()::compileExpression, new JajaCodeInterpreter()::execute);
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows(java.util.concurrent.CancellationException.class,
+                    () -> comparison.compareProgram("class Stop { main { write(1); } }"));
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
     void detectsAndFormatsSimulatedMismatches() {
         JajaCodeProgram wrongProgram = new JajaCodeProgram(List.of(
                 JajaCodeInstruction.push("999"),

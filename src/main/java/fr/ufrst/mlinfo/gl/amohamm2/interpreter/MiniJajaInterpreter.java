@@ -1,24 +1,50 @@
 package fr.ufrst.mlinfo.gl.amohamm2.interpreter;
 
+import fr.ufrst.mlinfo.gl.amohamm2.ast.AstSupport;
+import fr.ufrst.mlinfo.gl.amohamm2.ast.ProjectFields;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Memory;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Nature;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.ReturnException;
 import fr.ufrst.mlinfo.gl.amohamm2.memory.Type;
-import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.ConstantReassignmentException;
-import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.UndeclaredVariableException;
-import fr.ufrst.mlinfo.gl.amohamm2.memory.exception.UninitializedVariableException;
 import fr.ufrst.mlinfo.gl.amohamm2.parser.*;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 
 /** Evaluates the MiniJaja AST produced by JJTree. */
 public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
-
-    private enum DeclarationMode { CLASS_FIELD }
+    private ProjectFields projectFields = new ProjectFields(List.of());
 
     private final Memory memory = new Memory();
     private final StringBuilder output = new StringBuilder();
+    private Memory.Snapshot endOfMain;
+
+    /** State at the end of the last source statement, before releasing declarations. */
+    public Memory.Snapshot programMemory() {
+        return endOfMain != null ? endOfMain : memory.snapshot();
+    }
+
+    /** Executes an AST using this interpreter instance so its final memory can be inspected. */
+    public Object execute(SimpleNode root) {
+        return root.jjtAccept(this, null);
+    }
+
+    /** Captures the current stack, scope, and heap state. */
+    public Memory.Snapshot snapshot() {
+        return memory.snapshot();
+    }
+
+    /** Output produced so far, including output before a runtime failure. */
+    public String output() {
+        return output.toString();
+    }
+
+    private static void checkInterrupted() {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new CancellationException("MiniJaja execution interrupted.");
+        }
+    }
 
     private SimpleNode simple(Node node) {
         return (SimpleNode) node;
@@ -42,11 +68,8 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         return (Boolean) value;
     }
 
-    private static String identifier(SimpleNode node) {
-        if (!(node instanceof ASTIdent) || !(node.jjtGetValue() instanceof String name)) {
-            throw new IllegalArgumentException("Expected an identifier AST node");
-        }
-        return name;
+    private String identifier(SimpleNode node) {
+        return projectFields.name(node);
     }
 
     private static Type typeOf(SimpleNode node) {
@@ -56,63 +79,25 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         throw new IllegalArgumentException("Expected a MiniJaja type AST node");
     }
 
-    private static Object defaultValue(Type type) {
-        return switch (type) {
-            case INT -> 0;
-            case BOOLEAN -> false;
-            default -> throw new IllegalArgumentException("No default value for type " + type);
-        };
-    }
-
     private Object readIdentifier(String name) {
-        try {
-            Nature nature = memory.getNature(name);
-            if (nature == Nature.METH || nature == Nature.TAB) {
-                throw new RuntimeException("Identifier '" + name + "' is not a scalar value");
-            }
-            return memory.getVal(name);
-        } catch (UninitializedVariableException e) {
-            throw new RuntimeException("Variable '" + name + "' is not initialized");
-        } catch (UndeclaredVariableException e) {
-            throw new RuntimeException("Variable '" + name + "' is not declared");
+        Nature nature = memory.getNature(name);
+        if (nature == Nature.METH || nature == Nature.TAB) {
+            throw new RuntimeException("Identifier '" + name + "' is not a scalar value");
         }
+        return memory.getVal(name);
     }
 
-    private Object readTarget(SimpleNode target) {
-        if (target instanceof ASTIdent) return readIdentifier(identifier(target));
-        if (target instanceof ASTTab) return target.jjtAccept(this, null);
-        throw new RuntimeException("Invalid assignment target");
-    }
-
-    private void assignTarget(SimpleNode target, Object value) {
-        if (target instanceof ASTTab) {
-            String name = identifier(simple(target.jjtGetChild(0)));
-            int index = integer(child(target, 1), "array index");
-            memory.setArrayElement(name, index, value);
-            return;
-        }
-
+    private void assignScalar(SimpleNode target, Object value) {
         if (!(target instanceof ASTIdent)) {
             throw new RuntimeException("Invalid assignment target");
         }
 
         String name = identifier(target);
-        Nature nature;
-        try {
-            nature = memory.getNature(name);
-        } catch (UndeclaredVariableException e) {
-            throw new RuntimeException("Variable '" + name + "' is not declared");
-        }
+        Nature nature = memory.getNature(name);
         if (nature == Nature.TAB || nature == Nature.METH) {
             throw new RuntimeException("Identifier '" + name + "' cannot be assigned as a scalar");
         }
-        try {
-            memory.affecterVal(name, value);
-        } catch (UndeclaredVariableException e) {
-            throw new RuntimeException("Variable '" + name + "' is not declared");
-        } catch (ConstantReassignmentException e) {
-            throw new RuntimeException("Cannot reassign constant '" + name + "'");
-        }
+        memory.affecterVal(name, value);
     }
 
     private List<SimpleNode> listItems(SimpleNode list) {
@@ -150,14 +135,7 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     }
 
     private Object callMethod(String name, SimpleNode argumentList) {
-        SimpleNode method;
-        try {
-            method = (SimpleNode) memory.getMethod(name);
-        } catch (UndeclaredVariableException e) {
-            throw new RuntimeException("Method '" + name + "' is not declared");
-        }
-
-        if (!(method instanceof ASTMethode)) {
+        if (!(memory.getMethod(name) instanceof ASTMethode method)) {
             throw new RuntimeException("Identifier '" + name + "' is not a method");
         }
 
@@ -216,35 +194,38 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
 
     @Override public Object visit(ASTparse node, Object data) { return child(node, 0); }
     @Override public Object visit(ASTparseProgram node, Object data) {
-        child(node, 0);
+        List<SimpleNode> classes = new ArrayList<>();
+        for (int i = 0; i < node.jjtGetNumChildren(); i++) classes.add(simple(node.jjtGetChild(i)));
+        executeClasses(classes);
         return output.toString();
     }
     @Override public Object visit(ASTparseClasse node, Object data) {
         child(node, 0);
         return output.toString();
     }
-    @Override
-    public Object visit(ASTClasse node, Object data) {
-        SimpleNode declarations = simple(node.jjtGetChild(1));
-        List<SimpleNode> declarationsInSourceOrder = listItems(declarations);
+    @Override public Object visit(ASTClasse node, Object data) {
+        return executeClasses(List.of(node));
+    }
 
-        // Register every method first so calls may refer to methods declared later.
-        for (SimpleNode declaration : declarationsInSourceOrder) {
+    private Object executeClasses(List<SimpleNode> classes) {
+        memory.clear();
+        output.setLength(0);
+        endOfMain = null;
+        projectFields = new ProjectFields(classes);
+        List<SimpleNode> declarations = AstSupport.programDeclarations(classes);
+        for (SimpleNode declaration : declarations) {
             if (declaration instanceof ASTMethode) {
                 String name = identifier(simple(declaration.jjtGetChild(1)));
                 Type returnType = typeOf(simple(declaration.jjtGetChild(0)));
                 memory.declMeth(name, declaration, returnType);
+            } else {
+                declaration.jjtAccept(this, null);
             }
         }
-
-        // Field initializers still run in their source order.
-        for (SimpleNode declaration : declarationsInSourceOrder) {
-            if (!(declaration instanceof ASTMethode)) {
-                declaration.jjtAccept(this, DeclarationMode.CLASS_FIELD);
-            }
-        }
-
-        return child(node, 2);
+        Object result = child(classes.getFirst(), 2);
+        for (int i = 0; i < declarations.size(); i++) memory.pop();
+        memory.collectGarbage();
+        return result;
     }
 
     @Override
@@ -265,11 +246,7 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     public Object visit(ASTVar node, Object data) {
         String name = identifier(simple(node.jjtGetChild(1)));
         Type type = typeOf(simple(node.jjtGetChild(0)));
-        SimpleNode initialNode = simple(node.jjtGetChild(2));
-        Object initialValue = initialNode instanceof ASTOmega
-                ? (data == DeclarationMode.CLASS_FIELD ? defaultValue(type) : null)
-                : initialNode.jjtAccept(this, null);
-        memory.declVar(name, initialValue, type);
+        memory.declVar(name, child(node, 2), type);
         return "";
     }
 
@@ -281,10 +258,9 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         memory.declTab(name, length, type);
         SimpleNode initializer = simple(node.jjtGetChild(3));
         if (initializer instanceof ASTArrayInit) {
-            @SuppressWarnings("unchecked")
-            List<Object> values = (List<Object>) initializer.jjtAccept(this, null);
+            List<SimpleNode> values = listItems(simple(initializer.jjtGetChild(0)));
             for (int index = 0; index < values.size(); index++) {
-                memory.setArrayElement(name, index, values.get(index));
+                memory.setArrayElement(name, index, values.get(index).jjtAccept(this, null));
             }
         }
         return "";
@@ -294,9 +270,7 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     public Object visit(ASTCst node, Object data) {
         Type type = typeOf(simple(node.jjtGetChild(0)));
         String name = identifier(simple(node.jjtGetChild(1)));
-        SimpleNode initialNode = simple(node.jjtGetChild(2));
-        Object initialValue = initialNode instanceof ASTOmega ? null : initialNode.jjtAccept(this, null);
-        memory.declCst(name, initialValue, type);
+        memory.declCst(name, child(node, 2), type);
         return "";
     }
 
@@ -307,7 +281,9 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         memory.pushScope();
         try {
             child(node, 0); // Main-local variables.
-            return child(node, 1);
+            Object result = child(node, 1);
+            endOfMain = memory.snapshot();
+            return result;
         } finally {
             memory.popScope();
         }
@@ -328,6 +304,7 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     @Override
     public Object visit(ASTInstrs node, Object data) {
         for (SimpleNode instruction : listItems(node)) {
+            checkInterrupted();
             instruction.jjtAccept(this, null);
         }
         return "";
@@ -336,6 +313,12 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     @Override
     public Object visit(ASTAffectation node, Object data) {
         SimpleNode target = simple(node.jjtGetChild(0));
+        if (target instanceof ASTTab) {
+            String name = identifier(simple(target.jjtGetChild(0)));
+            int index = integer(child(target, 1), "array index");
+            memory.setArrayElement(name, index, child(node, 1));
+            return "";
+        }
         SimpleNode valueNode = simple(node.jjtGetChild(1));
         if (target instanceof ASTIdent && valueNode instanceof ASTIdent) {
             String targetName = identifier(target);
@@ -347,25 +330,34 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
                 return "";
             }
         }
-        Object value = child(node, 1);
-        assignTarget(target, value);
+        assignScalar(target, child(node, 1));
         return "";
     }
 
     @Override
     public Object visit(ASTSomme node, Object data) {
-        SimpleNode target = simple(node.jjtGetChild(0));
-        int left = integer(readTarget(target), "+=");
-        int right = integer(child(node, 1), "+=");
-        assignTarget(target, left + right);
-        return "";
+        return increment(node);
     }
 
     @Override
     public Object visit(ASTIncrement node, Object data) {
+        return increment(node);
+    }
+
+    private Object increment(SimpleNode node) {
+        // As with ainc, evaluate the index once, before the increment expression.
         SimpleNode target = simple(node.jjtGetChild(0));
-        int value = integer(readTarget(target), "++");
-        assignTarget(target, value + 1);
+        boolean indexed = target instanceof ASTTab;
+        int index = indexed ? integer(child(target, 1), "array index") : 0;
+        int delta = node instanceof ASTIncrement ? 1 : integer(child(node, 1), "+=");
+        if (indexed) {
+            String name = identifier(simple(target.jjtGetChild(0)));
+            int value = integer(memory.getArrayElement(name, index), "+=");
+            memory.setArrayElement(name, index, value + delta);
+        } else {
+            int value = integer(readIdentifier(identifier(target)), "+=");
+            assignScalar(target, value + delta);
+        }
         return "";
     }
 
@@ -398,7 +390,9 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
 
     @Override
     public Object visit(ASTTantque node, Object data) {
-        while (bool(child(node, 0), "while")) {
+        while (true) {
+            checkInterrupted();
+            if (!bool(child(node, 0), "while")) break;
             child(node, 1);
         }
         return "";
@@ -450,9 +444,10 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     }
 
     @Override public Object visit(ASTDiv node, Object data) {
+        int left = integer(child(node, 0), "/");
         int right = integer(child(node, 1), "/");
         if (right == 0) throw new ArithmeticException("Division by zero error");
-        return integer(child(node, 0), "/") / right;
+        return left / right;
     }
 
     @Override public Object visit(ASTAppelE node, Object data) {
