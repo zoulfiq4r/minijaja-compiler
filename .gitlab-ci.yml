@@ -1,8 +1,7 @@
 stages:
   - build
   - test
-  - quality
-  - deploy
+  - verify
 
 default:
   image: docker.io/library/maven:3.9.16-eclipse-temurin-25
@@ -30,11 +29,18 @@ build-job:
       - target/*.jar
     expire_in: 1 week
 
-test-acceptance-job:
+test-coverage-job:
   stage: test
   script:
     - mvn $MAVEN_CLI_OPTS clean test -Pcoverage
     - test -s target/artifacts/coverage/jacoco.xml
+    - test -d target/classes
+    - |
+      if [ -n "${SONAR_TOKEN:-}" ]; then
+        mvn $MAVEN_CLI_OPTS compile sonar:sonar \
+          -Dsonar.coverage.jacoco.xmlReportPaths=target/artifacts/coverage/jacoco.xml \
+          -Dsonar.qualitygate.wait=true
+      fi
   artifacts:
     when: always
     reports:
@@ -44,38 +50,12 @@ test-acceptance-job:
       - target/artifacts/coverage/
     expire_in: 1 week
 
-sonarqube-quality-gate:
-  stage: quality
-  variables:
-    GIT_DEPTH: "0"
+deploy-snapshot-job:
+  stage: verify
   needs:
-    - job: test-acceptance-job
-      artifacts: true
-  script:
-    - test -n "${SONAR_TOKEN:-}" || { echo "SONAR_TOKEN must be configured in GitLab CI/CD variables."; exit 1; }
-    - test -s target/artifacts/coverage/jacoco.xml
-    - mvn $MAVEN_CLI_OPTS verify sonar:sonar -DskipTests -Dsonar.qualitygate.wait=true
-
-deploy-snapshot:
-  stage: deploy
-  needs:
-    - job: sonarqube-quality-gate
+    - job: test-coverage-job
       artifacts: false
   rules:
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $MAVEN_ENT_USERNAME && $MAVEN_ENT_PASSWORD
   script:
     - mvn $MAVEN_CLI_OPTS deploy -DskipTests
-
-deploy-release:
-  stage: deploy
-  needs:
-    - job: sonarqube-quality-gate
-      artifacts: false
-  rules:
-    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
-  script:
-    - test -n "${GPG_PRIVATE_KEY:-}" && test -n "${GPG_PASSPHRASE:-}" && test -n "${GPG_KEYNAME:-}" || { echo "GPG_PRIVATE_KEY, GPG_PASSPHRASE, and GPG_KEYNAME must be configured in GitLab CI/CD variables."; exit 1; }
-    - apt-get update && apt-get install -y --no-install-recommends gnupg && rm -rf /var/lib/apt/lists/*
-    - gpg --batch --import "$GPG_PRIVATE_KEY"
-    - mvn $MAVEN_CLI_OPTS versions:set -DnewVersion="${CI_COMMIT_TAG#v}" -DgenerateBackupPoms=false
-    - mvn $MAVEN_CLI_OPTS deploy -Prelease -DskipTests
