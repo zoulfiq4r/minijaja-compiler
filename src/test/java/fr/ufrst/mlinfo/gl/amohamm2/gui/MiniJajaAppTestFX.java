@@ -60,6 +60,21 @@ class MiniJajaAppTestFX {
     }
 
     @Test
+    void newButtonCreatesCompilableHelloWorldTemplate(FxRobot robot) {
+        assertTrue(selectedEditor(robot).getText().contains("class Untitled1"));
+        assertTrue(selectedEditor(robot).getText().contains("writeln(\"Hello World!\")"));
+        robot.clickOn("New");
+
+        String source = selectedEditor(robot).getText();
+        assertTrue(source.contains("class Untitled2"));
+        assertTrue(source.contains("writeln(\"Hello World!\")"));
+        robot.clickOn("Compile");
+        robot.clickOn("Run Compiled Program");
+
+        assertTrue(output(robot, "console-output").lines().anyMatch("Hello World!"::equals));
+    }
+
+    @Test
     void clearsConsoleAndCanRunAgain(FxRobot robot) {
         replaceEditor(robot, "class HelloWorld { main { writeln(\"Hello World!\"); } }");
         robot.clickOn("Compile");
@@ -206,7 +221,7 @@ class MiniJajaAppTestFX {
         replaceEditor(robot, "class First { main { write(1); } }");
         robot.clickOn("Compile");
         robot.clickOn("New");
-        assertEquals("", selectedEditor(robot).getText());
+        assertTrue(selectedEditor(robot).getText().contains("writeln(\"Hello World!\")"));
         replaceEditor(robot, "class Second { main { int answer = 84; write(answer); } }");
         robot.clickOn("Compile");
         robot.clickOn("Clear Console");

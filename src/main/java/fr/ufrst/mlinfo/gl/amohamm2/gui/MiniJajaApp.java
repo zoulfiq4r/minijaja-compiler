@@ -142,7 +142,7 @@ public class MiniJajaApp extends Application {
         primaryStage.setOnCloseRequest(event -> {
             if (!confirmCloseAll()) event.consume();
         });
-        newDocument("");
+        newDocument();
         primaryStage.show();
     }
 
@@ -406,7 +406,15 @@ public class MiniJajaApp extends Application {
     }
 
     private void newDocument() {
-        newDocument("");
+        newDocument(helloWorldTemplate(untitledNumber));
+    }
+
+    private static String helloWorldTemplate(int documentNumber) {
+        return "class Untitled" + documentNumber + " {\n"
+                + "  main {\n"
+                + "    writeln(\"Hello World!\");\n"
+                + "  }\n"
+                + "}";
     }
 
     private void newDocument(String source) {
