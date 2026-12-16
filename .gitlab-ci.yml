@@ -2,6 +2,7 @@ stages:
   - build
   - test
   - verify
+  - deploy
 
 default:
   image: docker.io/library/maven:3.9.16-eclipse-temurin-25
@@ -59,3 +60,11 @@ deploy-snapshot-job:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $MAVEN_ENT_USERNAME && $MAVEN_ENT_PASSWORD
   script:
     - mvn $MAVEN_CLI_OPTS deploy -DskipTests
+
+release-job:
+  stage: deploy
+  script:
+    - mvn $MAVEN_CLI_OPTS versions:set -DnewVersion="${CI_COMMIT_TAG#v}" -DgenerateBackupPoms=false
+    - mvn $MAVEN_CLI_OPTS deploy -DskipTests
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
