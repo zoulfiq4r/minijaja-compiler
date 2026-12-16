@@ -1,7 +1,7 @@
 stages:
   - build
   - test
-  - verify
+  - deploy
 
 default:
   image: docker.io/library/maven:3.9.16-eclipse-temurin-25
@@ -31,15 +31,20 @@ build-job:
 
 test-coverage-job:
   stage: test
+  variables:
+    GIT_DEPTH: "0"
   script:
     - mvn $MAVEN_CLI_OPTS clean test -Pcoverage
     - test -s target/artifacts/coverage/jacoco.xml
     - test -d target/classes
     - |
       if [ -n "${SONAR_TOKEN:-}" ]; then
+        echo "Running SonarQube analysis and waiting for the quality gate."
         mvn $MAVEN_CLI_OPTS compile sonar:sonar \
           -Dsonar.coverage.jacoco.xmlReportPaths=target/artifacts/coverage/jacoco.xml \
           -Dsonar.qualitygate.wait=true
+      else
+        echo "SonarQube skipped because SONAR_TOKEN is unavailable for this pipeline."
       fi
   artifacts:
     when: always
@@ -51,11 +56,18 @@ test-coverage-job:
     expire_in: 1 week
 
 deploy-snapshot-job:
-  stage: verify
-  needs:
-    - job: test-coverage-job
-      artifacts: false
+  stage: deploy
+  dependencies: []
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $MAVEN_ENT_USERNAME && $MAVEN_ENT_PASSWORD
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && (($NEXUS_USER && $NEXUS_PASS) || ($MAVEN_ENT_USERNAME && $MAVEN_ENT_PASSWORD))'
   script:
+    - mvn $MAVEN_CLI_OPTS deploy -DskipTests
+
+release-job:
+  stage: deploy
+  dependencies: []
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
+  script:
+    - mvn $MAVEN_CLI_OPTS org.codehaus.mojo:versions-maven-plugin:2.26.0:set -DnewVersion="${CI_COMMIT_TAG#v}" -DgenerateBackupPoms=false
     - mvn $MAVEN_CLI_OPTS deploy -DskipTests
