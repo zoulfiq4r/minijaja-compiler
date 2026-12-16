@@ -5,6 +5,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.TextArea;
 import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
@@ -193,6 +194,35 @@ class MiniJajaAppTestFX {
         robot.clickOn("Stop Debug");
         robot.clickOn("Step");
         assertTrue(output(robot, "problems-output").contains("Start a debug session"));
+    }
+
+    @Test
+    void removesBreakpointsWhilePausedWithoutRestarting(FxRobot robot) throws Exception {
+        replaceEditor(robot, "class Stops { main { writeln(42); } }");
+        robot.clickOn("Compile");
+        MenuButton menu = robot.lookup("#breakpoint-list").queryAs(MenuButton.class);
+        assertTrue(menu.isDisabled());
+        robot.clickOn("#breakpoint-instruction").write("3").type(KeyCode.ENTER);
+        robot.write("1").type(KeyCode.ENTER);
+        robot.write("2").type(KeyCode.ENTER);
+        assertEquals("Breakpoints: [1, 2, 3]", menu.getText());
+
+        robot.clickOn("Debug").clickOn("Continue");
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
+                () -> output(robot, "memory-output").contains("Paused at breakpoint 1."));
+        robot.clickOn(menu).clickOn("Remove #1");
+        assertEquals("Breakpoints: [2, 3]", menu.getText());
+        robot.clickOn("Continue");
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
+                () -> output(robot, "memory-output").contains("Paused at breakpoint 2."));
+
+        robot.clickOn(menu).clickOn("Clear All Breakpoints");
+        assertTrue(menu.isDisabled());
+        assertEquals("Breakpoints: none", menu.getText());
+        robot.clickOn("Continue");
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
+                () -> output(robot, "memory-output").contains("program complete"));
+        assertEquals(1, output(robot, "console-output").lines().filter("42"::equals).count());
     }
 
     @Test

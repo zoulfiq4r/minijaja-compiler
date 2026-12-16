@@ -59,7 +59,7 @@ public class MiniJajaApp extends Application {
     private final VBox problemLinks = new VBox(3);
     private ScrollPane problemLinkScroll;
     private final TextField breakpointInstruction = new TextField();
-    private final Label breakpointList = new Label("Breakpoints: none");
+    private final MenuButton breakpointList = new MenuButton("Breakpoints: none");
     private final Label status = new Label("Ready");
     private final Label cursor = new Label("Ln 1, Col 1");
     private final Label fileType = new Label("MiniJaja");
@@ -115,7 +115,6 @@ public class MiniJajaApp extends Application {
                     }
                     stopDebugTimeline();
                     updateStatusForCurrentDocument();
-                    updateBreakpointLabel();
                     refreshMemoryView();
                 });
 
@@ -202,7 +201,8 @@ public class MiniJajaApp extends Application {
         try {
             int instruction = Integer.parseInt(breakpointInstruction.getText().trim());
             boolean added = projectWorkflow.toggleBreakpoint(instruction);
-            updateBreakpointLabel();
+            breakpointInstruction.selectAll();
+            updateBreakpointMenu();
             setStatus((added ? "Added" : "Removed") + " breakpoint at instruction " + instruction);
         } catch (NumberFormatException exception) {
             showError(new MiniJajaException("Enter a one-based JajaCode instruction number."));
@@ -301,9 +301,26 @@ public class MiniJajaApp extends Application {
                         memoryInspector::clear);
     }
 
-    private void updateBreakpointLabel() {
-        breakpointList.setText(projectWorkflow.breakpoints().isEmpty()
-                ? "Breakpoints: none" : "Breakpoints: " + projectWorkflow.breakpoints());
+    private void updateBreakpointMenu() {
+        List<Integer> numbers = projectWorkflow.breakpoints().stream().sorted().toList();
+        breakpointList.getItems().clear();
+        breakpointList.setDisable(numbers.isEmpty());
+        breakpointList.setText(numbers.isEmpty() ? "Breakpoints: none" : "Breakpoints: " + numbers);
+        if (numbers.isEmpty()) return;
+
+        breakpointList.getItems().add(contextMenuItem("Clear All Breakpoints", () -> {
+            projectWorkflow.clearBreakpoints();
+            updateBreakpointMenu();
+            setStatus("Cleared all breakpoints");
+        }));
+        breakpointList.getItems().add(new SeparatorMenuItem());
+        for (int number : numbers) {
+            breakpointList.getItems().add(contextMenuItem("Remove #" + number, () -> {
+                projectWorkflow.removeBreakpoint(number);
+                updateBreakpointMenu();
+                setStatus("Removed breakpoint at instruction " + number);
+            }));
+        }
     }
 
     private void stopDebugTimeline() {
@@ -408,6 +425,11 @@ public class MiniJajaApp extends Application {
         breakpointInstruction.setPromptText("Instruction #");
         breakpointInstruction.setPrefColumnCount(9);
         breakpointInstruction.setId("breakpoint-instruction");
+        breakpointInstruction.setOnAction(event -> toggleBreakpoint());
+        breakpointList.setId("breakpoint-list");
+        breakpointList.setMaxWidth(220);
+        breakpointList.setTooltip(new Tooltip("Remove one JajaCode breakpoint or clear all."));
+        updateBreakpointMenu();
         Button toggleBreakpointButton = toolbarButton("Toggle Breakpoint",
                 "Add or remove a breakpoint at a one-based JajaCode instruction.", this::toggleBreakpoint);
         ToolBar toolbar = new ToolBar(debugButton, stepButton, continueButton, stopDebugButton,
@@ -515,7 +537,7 @@ public class MiniJajaApp extends Application {
                 documents.forEach(item -> item.workflow.invalidateCompiledProgram());
                 memoryInspector.clear();
                 updateTabTitle(document);
-                updateBreakpointLabel();
+                updateBreakpointMenu();
                 renderProblemPanel();
             }
         });
@@ -596,7 +618,7 @@ public class MiniJajaApp extends Application {
                 + "Running semantic checks..." + System.lineSeparator());
         MiniJajaDocumentWorkflow.ActionResult result = projectWorkflow.compileProject(sources);
         memoryInspector.clear();
-        updateBreakpointLabel();
+        updateBreakpointMenu();
         if (!result.successful()) {
             buildLog.appendText("Compilation failed." + System.lineSeparator());
             for (EditorDocument item : documents) item.diagnostic = null;

@@ -135,20 +135,30 @@ final class MiniJajaDocumentWorkflow {
     }
 
     boolean toggleBreakpoint(int instructionNumber) {
-        if (instructionNumber < 1) {
-            throw new IllegalArgumentException("Breakpoint instruction must be one-based.");
-        }
         if (compiledProgram == null) {
             throw new IllegalArgumentException("Compile this document before setting instruction breakpoints.");
         }
-        if (instructionNumber > compiledProgram.instructions().size()) {
-            throw new IllegalArgumentException("Breakpoint instruction is outside the compiled program.");
+        int last = compiledProgram.instructions().size();
+        if (instructionNumber < 1 || instructionNumber > last) {
+            throw new IllegalArgumentException("Enter a JajaCode instruction number from 1 to " + last + ".");
         }
         if (!breakpoints.add(instructionNumber)) {
-            breakpoints.remove(instructionNumber);
+            removeBreakpoint(instructionNumber);
             return false;
         }
         return true;
+    }
+
+    void removeBreakpoint(int instructionNumber) {
+        breakpoints.remove(instructionNumber);
+        if (pausedAtBreakpoint && debugSession.nextInstructionNumber() == instructionNumber) {
+            pausedAtBreakpoint = false;
+        }
+    }
+
+    void clearBreakpoints() {
+        breakpoints.clear();
+        pausedAtBreakpoint = false;
     }
 
     Set<Integer> breakpoints() {
