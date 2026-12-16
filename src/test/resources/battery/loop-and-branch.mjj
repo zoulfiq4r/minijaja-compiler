@@ -1,0 +1,11 @@
+class LoopAndBranch {
+    main {
+        int i = 0;
+        int total = 0;
+        while (4 > i) {
+            if (i > 0) { total += i; } else { total += 0; };
+            i++;
+        };
+        write(total);
+    }
+}

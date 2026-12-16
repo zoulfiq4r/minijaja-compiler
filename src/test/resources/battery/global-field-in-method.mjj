@@ -1,0 +1,12 @@
+class x {
+    int x = 0;
+
+    int ff() {
+        return x;
+    };
+
+    main {
+        x = 2;
+        write(ff());
+    }
+}

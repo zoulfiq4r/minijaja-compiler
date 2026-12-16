@@ -114,6 +114,10 @@ public final class JajaCodeInterpreter {
                     memory.affecterVal((String) operands.getFirst(), pop(stack, opcode));
                     pc++;
                 }
+                case MOVE -> {
+                    memory.assignIdentifier((String) operands.get(0), (String) operands.get(1));
+                    pc++;
+                }
                 case ASTORE -> {
                     Object value = pop(stack, opcode);
                     int index = integer(pop(stack, opcode), opcode);
@@ -143,7 +147,7 @@ public final class JajaCodeInterpreter {
                     MethodEntry entry = methods.get(name);
                     if (entry == null) throw new IllegalArgumentException("Unknown JajaCode method: " + name);
                     calls.push(new CallFrame(pc + 1, entry.returnType));
-                    memory.pushScope();
+                    memory.pushMethodScope();
                     pc = entry.address - 1;
                 }
                 case RETURN -> {

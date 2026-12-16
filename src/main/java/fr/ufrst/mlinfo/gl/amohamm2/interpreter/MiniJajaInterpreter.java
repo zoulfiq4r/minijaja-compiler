@@ -15,6 +15,8 @@ import java.util.List;
 /** Evaluates the MiniJaja AST produced by JJTree. */
 public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
 
+    private enum DeclarationMode { CLASS_FIELD }
+
     private final Memory memory = new Memory();
     private final StringBuilder output = new StringBuilder();
 
@@ -52,6 +54,14 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         if (node instanceof ASTRien) return Type.VOID;
         if (value instanceof Type type) return type;
         throw new IllegalArgumentException("Expected a MiniJaja type AST node");
+    }
+
+    private static Object defaultValue(Type type) {
+        return switch (type) {
+            case INT -> 0;
+            case BOOLEAN -> false;
+            default -> throw new IllegalArgumentException("No default value for type " + type);
+        };
     }
 
     private Object readIdentifier(String name) {
@@ -162,7 +172,7 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         boolean returned = false;
         Object result = null;
 
-        memory.pushScope();
+        memory.pushMethodScope();
         try {
             for (int i = 0; i < parameters.size(); i++) {
                 SimpleNode parameter = parameters.get(i);
@@ -230,7 +240,7 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         // Field initializers still run in their source order.
         for (SimpleNode declaration : declarationsInSourceOrder) {
             if (!(declaration instanceof ASTMethode)) {
-                declaration.jjtAccept(this, null);
+                declaration.jjtAccept(this, DeclarationMode.CLASS_FIELD);
             }
         }
 
@@ -256,7 +266,9 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         String name = identifier(simple(node.jjtGetChild(1)));
         Type type = typeOf(simple(node.jjtGetChild(0)));
         SimpleNode initialNode = simple(node.jjtGetChild(2));
-        Object initialValue = initialNode instanceof ASTOmega ? null : initialNode.jjtAccept(this, null);
+        Object initialValue = initialNode instanceof ASTOmega
+                ? (data == DeclarationMode.CLASS_FIELD ? defaultValue(type) : null)
+                : initialNode.jjtAccept(this, null);
         memory.declVar(name, initialValue, type);
         return "";
     }
@@ -267,6 +279,14 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
         String name = identifier(simple(node.jjtGetChild(1)));
         int length = integer(child(node, 2), "array length");
         memory.declTab(name, length, type);
+        SimpleNode initializer = simple(node.jjtGetChild(3));
+        if (initializer instanceof ASTArrayInit) {
+            @SuppressWarnings("unchecked")
+            List<Object> values = (List<Object>) initializer.jjtAccept(this, null);
+            for (int index = 0; index < values.size(); index++) {
+                memory.setArrayElement(name, index, values.get(index));
+            }
+        }
         return "";
     }
 
@@ -316,6 +336,17 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     @Override
     public Object visit(ASTAffectation node, Object data) {
         SimpleNode target = simple(node.jjtGetChild(0));
+        SimpleNode valueNode = simple(node.jjtGetChild(1));
+        if (target instanceof ASTIdent && valueNode instanceof ASTIdent) {
+            String targetName = identifier(target);
+            String sourceName = identifier(valueNode);
+            if (memory.contains(targetName) && memory.contains(sourceName)
+                    && (memory.getNature(targetName) == Nature.TAB
+                    || memory.getNature(sourceName) == Nature.TAB)) {
+                memory.assignIdentifier(targetName, sourceName);
+                return "";
+            }
+        }
         Object value = child(node, 1);
         assignTarget(target, value);
         return "";
@@ -374,6 +405,9 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     }
 
     @Override public Object visit(ASTListexp node, Object data) { return evaluateArguments(node); }
+    @Override public Object visit(ASTArrayInit node, Object data) {
+        return evaluateArguments(simple(node.jjtGetChild(0)));
+    }
 
     @Override public Object visit(ASTEt node, Object data) {
         boolean left = bool(child(node, 0), "&&");

@@ -255,7 +255,10 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
         Symbol variable = new Symbol(AstSupport.identifier(AstSupport.child(node, 1)),
                 Kind.VARIABLE, type, List.of());
         declare(context.scope, variable);
-        if (!(initializer instanceof ASTOmega)) context.initializedVariables.add(variable);
+        if (!(initializer instanceof ASTOmega) || context.mode == Mode.CLASS_FIELDS) {
+            // Class fields have the language's default value (0 or false); locals do not.
+            context.initializedVariables.add(variable);
+        }
         return null;
     }
 
@@ -277,8 +280,15 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
         Context context = context(data);
         if (context.mode != Mode.CLASS_FIELDS && context.mode != Mode.LOCAL_DECLARATIONS) return null;
         requireSame(Type.INT, expressionType(AstSupport.child(node, 2), context), "array length");
+        Type elementType = valueType(AstSupport.child(node, 0), "array element");
+        SimpleNode initializer = AstSupport.child(node, 3);
+        if (initializer instanceof ASTArrayInit) {
+            for (SimpleNode value : AstSupport.listItems(AstSupport.child(initializer, 0))) {
+                requireSame(elementType, expressionType(value, context), "array initializer");
+            }
+        }
         declare(context.scope, new Symbol(AstSupport.identifier(AstSupport.child(node, 1)), Kind.ARRAY,
-                valueType(AstSupport.child(node, 0), "array element"), List.of()));
+                elementType, List.of()));
         return null;
     }
 
@@ -322,8 +332,22 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
     @Override public Object visit(ASTAffectation node, Object data) {
         Context context = context(data);
         SimpleNode target = AstSupport.child(node, 0);
-        requireSame(targetType(target, context, false),
-                expressionType(AstSupport.child(node, 1), context), "assignment");
+        SimpleNode value = AstSupport.child(node, 1);
+        if (target instanceof ASTIdent) {
+            Symbol targetSymbol = requireSymbol(AstSupport.identifier(target), context.scope);
+            if (targetSymbol.kind == Kind.ARRAY) {
+                if (!(value instanceof ASTIdent)) {
+                    throw failure("Array '" + targetSymbol.name + "' can only be assigned from another array.");
+                }
+                Symbol valueSymbol = requireSymbol(AstSupport.identifier(value), context.scope);
+                if (valueSymbol.kind != Kind.ARRAY) {
+                    throw failure("Array '" + targetSymbol.name + "' can only be assigned from another array.");
+                }
+                requireSame(targetSymbol.type, valueSymbol.type, "array assignment");
+                return Boolean.FALSE;
+            }
+        }
+        requireSame(targetType(target, context, false), expressionType(value, context), "assignment");
         markInitialized(target, context);
         return Boolean.FALSE;
     }
@@ -390,6 +414,7 @@ public final class MiniJajaSemanticChecker implements MiniJajaParserVisitor {
         return Boolean.FALSE;
     }
     @Override public Object visit(ASTListexp node, Object data) { return null; }
+    @Override public Object visit(ASTArrayInit node, Object data) { return null; }
 
     private static void mergeBranchState(Set<Symbol> state, Set<Symbol> thenState, Set<Symbol> elseState,
                                          boolean thenReturns, boolean elseReturns) {

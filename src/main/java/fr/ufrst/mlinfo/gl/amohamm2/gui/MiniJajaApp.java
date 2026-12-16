@@ -23,8 +23,11 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiFunction;
 
 public class MiniJajaApp extends Application {
+    private final BiFunction<FileChooser, Stage, File> chooseOpenFile;
+    private final BiFunction<FileChooser, Stage, File> chooseSaveFile;
     private final MiniJajaService service = new MiniJajaService();
     private final TabPane editorTabs = new TabPane();
     private final TabPane bottomTabs = new TabPane();
@@ -39,9 +42,20 @@ public class MiniJajaApp extends Application {
     private final Label fileType = new Label("MiniJaja");
     private final List<EditorDocument> documents = new ArrayList<>();
     private Stage stage;
+    private Scene scene;
     private Timeline debugTimeline;
     private String displayedDebugOutput = "";
     private int untitledNumber = 1;
+
+    public MiniJajaApp() {
+        this(FileChooser::showOpenDialog, FileChooser::showSaveDialog);
+    }
+
+    MiniJajaApp(BiFunction<FileChooser, Stage, File> chooseOpenFile,
+                BiFunction<FileChooser, Stage, File> chooseSaveFile) {
+        this.chooseOpenFile = chooseOpenFile;
+        this.chooseSaveFile = chooseSaveFile;
+    }
 
     @Override
     public void start(Stage primaryStage) {
@@ -55,6 +69,7 @@ public class MiniJajaApp extends Application {
         root.getStyleClass().add("app-root");
         root.setTop(new VBox(createMenuBar(), createToolbar(), createDebugToolbar()));
 
+        editorTabs.setId("editor-tabs");
         editorTabs.getStyleClass().add("editor-tabs");
         editorTabs.getSelectionModel().selectedItemProperty().addListener(
                 (observable, oldTab, newTab) -> {
@@ -81,9 +96,8 @@ public class MiniJajaApp extends Application {
         root.setCenter(center);
         root.setBottom(createStatusBar());
 
-        Scene scene = new Scene(root, 1100, 720);
-        String stylesheet = getClass().getResource("/dark-theme.css").toExternalForm();
-        scene.getStylesheets().add(stylesheet);
+        scene = new Scene(root, 1100, 720);
+        applyTheme(false);
         primaryStage.setTitle("MiniJaja Workbench");
         primaryStage.setScene(scene);
         primaryStage.setOnCloseRequest(event -> {
@@ -240,13 +254,29 @@ public class MiniJajaApp extends Application {
             bottomTabs.setVisible(showBottom.isSelected());
             bottomTabs.setManaged(showBottom.isSelected());
         });
-        view.getItems().add(showBottom);
+        ToggleGroup themeGroup = new ToggleGroup();
+        RadioMenuItem darkTheme = new RadioMenuItem("Dark");
+        RadioMenuItem lightTheme = new RadioMenuItem("Light");
+        darkTheme.setToggleGroup(themeGroup);
+        lightTheme.setToggleGroup(themeGroup);
+        darkTheme.setSelected(true);
+        darkTheme.setOnAction(event -> applyTheme(false));
+        lightTheme.setOnAction(event -> applyTheme(true));
+        Menu theme = new Menu("Theme");
+        theme.getItems().addAll(darkTheme, lightTheme);
+
+        view.getItems().addAll(showBottom, new SeparatorMenuItem(), theme);
 
         Menu help = new Menu("Help");
         MenuItem about = new MenuItem("About MiniJaja Workbench");
         about.setOnAction(event -> showInfo("MiniJaja Workbench", "A JavaFX environment for MiniJaja compilation."));
         help.getItems().add(about);
         return new MenuBar(file, edit, view, run, help);
+    }
+
+    private void applyTheme(boolean light) {
+        String stylesheet = light ? "/light-theme.css" : "/dark-theme.css";
+        scene.getStylesheets().setAll(getClass().getResource(stylesheet).toExternalForm());
     }
 
     private ToolBar createToolbar() {
@@ -342,7 +372,7 @@ public class MiniJajaApp extends Application {
         chooser.setTitle("Open MiniJaja File");
         chooser.getExtensionFilters().add(
                 new FileChooser.ExtensionFilter("MiniJaja files", "*.mjj", "*.mj", "*.txt"));
-        File file = chooser.showOpenDialog(owner);
+        File file = chooseOpenFile.apply(chooser, owner);
         if (file == null) return;
         try {
             EditorDocument document = new EditorDocument(new LineNumberedTextArea(),
@@ -372,7 +402,7 @@ public class MiniJajaApp extends Application {
         chooser.setTitle("Save MiniJaja File");
         chooser.getExtensionFilters().add(
                 new FileChooser.ExtensionFilter("MiniJaja files", "*.mjj", "*.mj"));
-        File file = chooser.showSaveDialog(owner);
+        File file = chooseSaveFile.apply(chooser, owner);
         if (file == null) return;
         if (saveDocument(document, file.toPath())) {
             document.file = file.toPath();

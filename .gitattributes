@@ -1,0 +1,2 @@
+# Preserve the supplied battery's original line endings and whitespace.
+src/test/resources/battery/provided/*.mjj -text whitespace=-trailing-space,-space-before-tab,cr-at-eol

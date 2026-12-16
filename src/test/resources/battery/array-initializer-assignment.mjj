@@ -1,0 +1,10 @@
+class ArrayInitializerAssignment {
+    int t[4];
+    int t2[4] = [1, 2, 3, 4];
+
+    main {
+        t = t2;
+        t2[0] = 9;
+        write(t[0]);
+    }
+}

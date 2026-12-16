@@ -1,0 +1,7 @@
+class EmptyLoop {
+    main {
+        int count = 0;
+        while (false) { count++; };
+        write(count);
+    }
+}

@@ -32,23 +32,23 @@ build-job:
 test-coverage-job:
   stage: test
   script:
-    - mvn $MAVEN_CLI_OPTS test -Pcoverage
+    - mvn $MAVEN_CLI_OPTS clean test -Pcoverage
+    - test -s target/artifacts/coverage/jacoco.xml
+    - test -d target/classes
+    - |
+      if [ -n "${SONAR_TOKEN:-}" ]; then
+        mvn $MAVEN_CLI_OPTS compile sonar:sonar \
+          -Dsonar.coverage.jacoco.xmlReportPaths=target/artifacts/coverage/jacoco.xml \
+          -Dsonar.qualitygate.wait=true
+      fi
   artifacts:
     when: always
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
     paths:
       - target/surefire-reports/
       - target/artifacts/coverage/
     expire_in: 1 week
-
-sonar-job:
-  stage: verify
-  needs:
-    - job: test-coverage-job
-      artifacts: true
-  rules:
-    - if: $SONAR_TOKEN
-  script:
-    - mvn $MAVEN_CLI_OPTS sonar:sonar -Dsonar.coverage.jacoco.xmlReportPaths=target/artifacts/coverage/jacoco.xml -Dsonar.token=$SONAR_TOKEN
 
 deploy-snapshot-job:
   stage: verify

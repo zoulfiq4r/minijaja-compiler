@@ -11,6 +11,7 @@ import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+
 class MiniJajaHighlighterTest {
 
     @Test
@@ -37,6 +38,20 @@ class MiniJajaHighlighterTest {
         assertStyle(source, spans, "continues here", "comment");
         assertStyle(source, spans, "*/", "comment");
         assertStyle(source, spans, "int after", "keyword");
+    }
+
+    @Test
+    void editingAnOpeningDelimiterClearsDownstreamCommentState() {
+        String followingLine = "int count = 42;";
+        var originalState = MiniJajaHighlighter.highlightLine("/* open", false);
+        assertTrue(originalState.endsInsideBlockComment());
+        assertStyle(followingLine, MiniJajaHighlighter.highlightLine(followingLine, true).spans(),
+                "int", "comment");
+
+        var editedState = MiniJajaHighlighter.highlightLine("// open", false);
+        var followingStyle = MiniJajaHighlighter.highlightLine(followingLine, editedState.endsInsideBlockComment());
+        assertStyle(followingLine, followingStyle.spans(), "int", "keyword");
+        assertStyle(followingLine, followingStyle.spans(), "42", "number");
     }
 
     @Test

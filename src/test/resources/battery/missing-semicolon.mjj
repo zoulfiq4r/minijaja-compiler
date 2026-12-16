@@ -1,0 +1,3 @@
+class MissingSemicolon {
+    main { write("missing") }
+}

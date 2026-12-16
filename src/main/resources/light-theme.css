@@ -1,0 +1,121 @@
+.root {
+    -fx-font-family: "Segoe UI";
+    -fx-base: #f0f0f0;
+    -fx-background: #ffffff;
+    -fx-control-inner-background: #ffffff;
+    -fx-text-fill: #202124;
+}
+
+.app-root,
+.split-pane {
+    -fx-background-color: #ffffff;
+}
+
+.menu-bar,
+.tool-bar,
+.main-toolbar {
+    -fx-background-color: #f2f3f5;
+    -fx-border-color: #d7dbe0;
+    -fx-border-width: 0 0 1 0;
+}
+
+.menu-bar .label,
+.tool-bar .label,
+.button {
+    -fx-text-fill: #202124;
+}
+
+.button {
+    -fx-background-color: #e8eaed;
+    -fx-border-color: #c7cbd1;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+    -fx-padding: 6 11;
+}
+
+.button:hover {
+    -fx-background-color: #dce3ed;
+}
+
+.line-numbered-editor,
+.code-editor,
+.code-scroll-pane {
+    -fx-background-color: #ffffff;
+}
+
+.code-editor .text {
+    -fx-fill: #202124;
+    -fx-font-family: "JetBrains Mono", "Consolas", monospace;
+    -fx-font-size: 13px;
+}
+
+.code-editor .caret {
+    -fx-stroke: #000000;
+}
+
+.code-editor .lineno {
+    -fx-background-color: #f1f3f4;
+    -fx-text-fill: #6b7280;
+    -fx-font-family: "JetBrains Mono", "Consolas", monospace;
+    -fx-padding: 0 8px;
+}
+
+.code-editor .keyword { -fx-fill: #7b2c8a; }
+.code-editor .string { -fx-fill: #26733a; }
+.code-editor .number { -fx-fill: #a64b00; }
+.code-editor .comment {
+    -fx-fill: #65758b;
+    -fx-font-style: italic;
+}
+.code-editor .operator { -fx-fill: #c62828; }
+.code-editor .annotation { -fx-fill: #91520b; }
+
+.editor-prompt {
+    -fx-text-fill: #65758b;
+    -fx-font-family: "JetBrains Mono", "Consolas", monospace;
+    -fx-font-size: 13px;
+}
+
+.tab-pane,
+.tab-header-area,
+.tab-header-background,
+.tab {
+    -fx-background-color: #f2f3f5;
+}
+
+.tab:selected {
+    -fx-background-color: #ffffff;
+}
+
+.tab .tab-label {
+    -fx-text-fill: #3c4043;
+}
+
+.text-area,
+.text-area .content {
+    -fx-background-color: #ffffff;
+    -fx-text-fill: #202124;
+    -fx-highlight-fill: #b7d7f5;
+    -fx-highlight-text-fill: #111111;
+    -fx-border-color: #d7dbe0;
+}
+
+.status-bar {
+    -fx-background-color: #f2f3f5;
+    -fx-border-color: #d7dbe0;
+    -fx-border-width: 1 0 0 0;
+}
+
+.status-bar .label {
+    -fx-text-fill: #51565d;
+}
+
+.split-pane-divider {
+    -fx-background-color: #d7dbe0;
+}
+
+.tooltip {
+    -fx-background-color: #ffffff;
+    -fx-text-fill: #202124;
+    -fx-border-color: #c7cbd1;
+}
