@@ -11,6 +11,7 @@ import fr.ufrst.mlinfo.gl.amohamm2.parser.*;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 
 /** Evaluates the MiniJaja AST produced by JJTree. */
 public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
@@ -19,6 +20,27 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
 
     private final Memory memory = new Memory();
     private final StringBuilder output = new StringBuilder();
+
+    /** Executes an AST using this interpreter instance so its final memory can be inspected. */
+    public Object execute(SimpleNode root) {
+        return root.jjtAccept(this, null);
+    }
+
+    /** Captures the current stack, scope, and heap state. */
+    public Memory.Snapshot snapshot() {
+        return memory.snapshot();
+    }
+
+    /** Output produced so far, including output before a runtime failure. */
+    public String output() {
+        return output.toString();
+    }
+
+    private static void checkInterrupted() {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new CancellationException("MiniJaja execution interrupted.");
+        }
+    }
 
     private SimpleNode simple(Node node) {
         return (SimpleNode) node;
@@ -328,6 +350,7 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
     @Override
     public Object visit(ASTInstrs node, Object data) {
         for (SimpleNode instruction : listItems(node)) {
+            checkInterrupted();
             instruction.jjtAccept(this, null);
         }
         return "";
@@ -398,7 +421,9 @@ public final class MiniJajaInterpreter implements MiniJajaParserVisitor {
 
     @Override
     public Object visit(ASTTantque node, Object data) {
-        while (bool(child(node, 0), "while")) {
+        while (true) {
+            checkInterrupted();
+            if (!bool(child(node, 0), "while")) break;
             child(node, 1);
         }
         return "";

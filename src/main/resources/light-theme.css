@@ -123,3 +123,14 @@
     -fx-text-fill: #202124;
     -fx-border-color: #c7cbd1;
 }
+
+.comparison-headline,
+.comparison-side-heading {
+    -fx-font-weight: bold;
+}
+
+.comparison-match { -fx-text-fill: #237a36; -fx-font-weight: bold; }
+.comparison-different { -fx-text-fill: #945900; -fx-font-weight: bold; }
+.comparison-error { -fx-text-fill: #b3261e; -fx-font-weight: bold; }
+.comparison-neutral { -fx-text-fill: #51565d; }
+.comparison-side { -fx-border-color: #d7dbe0; -fx-border-radius: 3; }

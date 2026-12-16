@@ -19,6 +19,7 @@ public final class JajaCodeProgram {
     private final List<JajaCodeInstruction> instructions;
     private final Kind kind;
     private final List<ClassDefinition> classes;
+    private final int mainEntryAddress;
 
     public JajaCodeProgram(List<JajaCodeInstruction> instructions) {
         this(instructions, Kind.EXPRESSION);
@@ -30,10 +31,19 @@ public final class JajaCodeProgram {
 
     public JajaCodeProgram(List<JajaCodeInstruction> instructions, Kind kind,
                            List<ClassDefinition> classes) {
+        this(instructions, kind, classes, -1);
+    }
+
+    public JajaCodeProgram(List<JajaCodeInstruction> instructions, Kind kind,
+                           List<ClassDefinition> classes, int mainEntryAddress) {
         Objects.requireNonNull(instructions, "instructions");
         this.kind = Objects.requireNonNull(kind, "kind");
         this.instructions = List.copyOf(instructions);
         this.classes = List.copyOf(classes);
+        if (mainEntryAddress < -1 || mainEntryAddress > instructions.size() + 1) {
+            throw new IllegalArgumentException("Main entry address is outside the JajaCode program");
+        }
+        this.mainEntryAddress = mainEntryAddress;
     }
 
     public static JajaCodeProgram program(List<JajaCodeInstruction> instructions) {
@@ -45,6 +55,11 @@ public final class JajaCodeProgram {
         return new JajaCodeProgram(instructions, Kind.PROGRAM, classes);
     }
 
+    public static JajaCodeProgram program(List<JajaCodeInstruction> instructions,
+                                          List<ClassDefinition> classes, int mainEntryAddress) {
+        return new JajaCodeProgram(instructions, Kind.PROGRAM, classes, mainEntryAddress);
+    }
+
     public List<JajaCodeInstruction> instructions() {
         return instructions;
     }
@@ -54,6 +69,7 @@ public final class JajaCodeProgram {
     }
 
     public List<ClassDefinition> classes() { return classes; }
+    public int mainEntryAddress() { return mainEntryAddress; }
 
     @Override
     public String toString() {

@@ -64,6 +64,13 @@ public class Heap {
         return allocatedCells;
     }
 
+    /** Releases every heap block and resets address allocation. */
+    public void clear() {
+        blocks.clear();
+        allocatedCells = 0;
+        nextAddress = 1;
+    }
+
     /** Returns an immutable, value-only view of every allocated heap block. */
     public List<BlockSnapshot> snapshot() {
         return blocks.entrySet().stream()

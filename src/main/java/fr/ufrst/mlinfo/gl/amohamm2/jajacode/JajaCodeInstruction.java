@@ -85,11 +85,6 @@ public record JajaCodeInstruction(Opcode opcode, Object operand) {
                 requireCount(opcode, operands, 1);
                 require(operands.getFirst() instanceof String, opcode, "an identifier operand");
             }
-            case MOVE -> {
-                requireCount(opcode, operands, 2);
-                require(operands.get(0) instanceof String && operands.get(1) instanceof String,
-                        opcode, "two identifier operands");
-            }
             case GOTO, IF -> {
                 requireCount(opcode, operands, 1);
                 require(operands.getFirst() instanceof Integer, opcode, "an instruction address");
@@ -115,9 +110,9 @@ public record JajaCodeInstruction(Opcode opcode, Object operand) {
     }
 
     public enum Opcode {
-       INIT("init"), MAIN("main"), SWAP("swap"), NEW("new"), NEWARRAY("newarray"),
+       INIT("init"), SWAP("swap"), NEW("new"), NEWARRAY("newarray"),
         INVOKE("invoke"), RETURN("return"), WRITE("write"), WRITELN("writeln"),
-        PUSH("push"), POP("pop"), LOAD("load"), ALOAD("aload"), STORE("store"), MOVE("move"),
+        PUSH("push"), POP("pop"), LOAD("load"), ALOAD("aload"), STORE("store"),
         ASTORE("astore"), GOTO("goto"), IF("if"), INC("inc"), AINC("ainc"),
         LENGTH("length"), NOP("nop"), ADD("add"), SUB("sub"), MUL("mul"),
         DIV("div"), NEG("neg"), NOT("not"), CMP("cmp"), SUP("sup"), AND("and"),

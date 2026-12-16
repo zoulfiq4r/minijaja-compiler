@@ -47,6 +47,8 @@ public final class JajaCodeInterpreter {
         private final List<JajaCodeInstruction> instructions;
         private int pc;
         private boolean completed;
+        private boolean mainScopeActive;
+        private boolean memoryCleanupPending;
 
         private DebugSession(JajaCodeProgram program, Consumer<String> outputListener) {
             this.program = Objects.requireNonNull(program, "program");
@@ -95,28 +97,52 @@ public final class JajaCodeInterpreter {
                 throw new CancellationException("JajaCode execution interrupted.");
             }
 
+            if (!mainScopeActive && program.mainEntryAddress() > 0
+                    && pc == program.mainEntryAddress() - 1) {
+                memory.pushScope();
+                mainScopeActive = true;
+            }
+
             JajaCodeInstruction instruction = instructions.get(pc);
             Opcode opcode = instruction.opcode();
             List<Object> operands = instruction.operands();
             switch (opcode) {
-                case INIT, NOP -> pc++;
-                case MAIN -> {
-                    memory.pushScope();
+                case INIT -> {
+                    memory.clear();
+                    stack.clear();
+                    calls.clear();
+                    methods.clear();
+                    mainScopeActive = false;
+                    memoryCleanupPending = false;
                     pc++;
                 }
+                case NOP -> pc++;
                 case PUSH -> {
                     stack.push(instruction.operand());
                     pc++;
                 }
                 case POP -> {
-                    pop(stack, opcode);
+                    System.err.println("TRACE pop pc=" + (pc + 1) + " pending=" + memoryCleanupPending + " values=" + stack);
+                    if (memoryCleanupPending) {
+                        if (memory.getStackSnapshot().isEmpty()) {
+                            throw new IllegalStateException("JajaCode cleanup pop found no declaration");
+                        }
+                        memory.pop();
+                        memory.collectGarbage();
+                        memoryCleanupPending = false;
+                    } else {
+                        pop(stack, opcode);
+                    }
                     pc++;
                 }
                 case SWAP -> {
-                    Object first = pop(stack, opcode);
-                    Object second = pop(stack, opcode);
-                    stack.push(first);
-                    stack.push(second);
+                    boolean returnSwap = pc + 1 < instructions.size()
+                            && instructions.get(pc + 1).opcode() == Opcode.RETURN
+                            && !calls.isEmpty();
+                    // The PDF's swap exchanges the top value with the declaration
+                    // being removed. Values are held in a separate operand stack here,
+                    // so retain that value and let the following pop remove the declaration.
+                    memoryCleanupPending = !returnSwap;
                     pc++;
                 }
                 case NEW -> {
@@ -143,11 +169,13 @@ public final class JajaCodeInterpreter {
                     pc++;
                 }
                 case STORE -> {
-                    memory.affecterVal((String) operands.getFirst(), pop(stack, opcode));
-                    pc++;
-                }
-                case MOVE -> {
-                    memory.assignIdentifier((String) operands.get(0), (String) operands.get(1));
+                    String target = (String) operands.getFirst();
+                    Object value = pop(stack, opcode);
+                    if (memory.getNature(target) == Nature.TAB) {
+                        memory.assignArrayReferenceAddress(target, integer(value, opcode));
+                    } else {
+                        memory.affecterVal(target, value);
+                    }
                     pc++;
                 }
                 case ASTORE -> {
@@ -183,9 +211,12 @@ public final class JajaCodeInterpreter {
                     pc = entry.address - 1;
                 }
                 case RETURN -> {
+                    System.err.println("TRACE return pc=" + (pc + 1) + " type=" + (calls.peek() == null ? null : calls.peek().returnType) + " values=" + stack);
                     if (calls.isEmpty()) throw new IllegalStateException("JajaCode return outside a method");
                     CallFrame frame = calls.pop();
-                    Object result = frame.returnType == Type.VOID ? null : pop(stack, opcode);
+                    Object result = frame.returnType == Type.VOID
+                            ? (stack.peek() instanceof Integer value && value == 0 ? pop(stack, opcode) : null)
+                            : pop(stack, opcode);
                     memory.popScope();
                     if (result != null) stack.push(result);
                     pc = frame.returnPc;
@@ -201,7 +232,7 @@ public final class JajaCodeInterpreter {
                 case GOTO -> pc = address(operands.getFirst(), instructions.size(), opcode) - 1;
                 case IF -> {
                     boolean condition = bool(pop(stack, opcode), opcode);
-                    pc = condition ? pc + 1 : address(operands.getFirst(), instructions.size(), opcode) - 1;
+                    pc = condition ? address(operands.getFirst(), instructions.size(), opcode) - 1 : pc + 1;
                 }
                 case ADD -> { binaryInteger(stack, opcode, (left, right) -> left + right); pc++; }
                 case SUB -> { binaryInteger(stack, opcode, (left, right) -> left - right); pc++; }
@@ -214,7 +245,13 @@ public final class JajaCodeInterpreter {
                 case AND -> { binaryBoolean(stack, opcode, (left, right) -> left && right); pc++; }
                 case OR -> { binaryBoolean(stack, opcode, (left, right) -> left || right); pc++; }
                 case JCSTOP -> {
+                    System.err.println("TRACE stop values=" + stack + " pending=" + memoryCleanupPending);
                     if (!calls.isEmpty()) throw new IllegalStateException("JajaCode stopped while a method was active");
+                    if (mainScopeActive) {
+                        memory.popScope();
+                        mainScopeActive = false;
+                    }
+                    memory.collectGarbage();
                     completed = true;
                 }
             }
@@ -233,7 +270,8 @@ public final class JajaCodeInterpreter {
             if (!completed) throw new IllegalStateException("JajaCode execution has not completed");
             if (program.kind() == JajaCodeProgram.Kind.PROGRAM) {
                 if (!stack.isEmpty()) {
-                    throw new IllegalStateException("A complete JajaCode program left values on the operand stack");
+                    throw new IllegalStateException("A complete JajaCode program left values on the operand stack: "
+                            + stack);
                 }
                 return output.toString();
             }

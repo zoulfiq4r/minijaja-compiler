@@ -26,8 +26,7 @@ public class Memory {
     // Main execution stack storing active memory cells
     private final Deque<Quadruplet> stack = new ArrayDeque<>();
 
-    // Scope ownership is tracked independently of stack order because
-    // affecterVal moves updated quadruplets to the top of the stack.
+    // Scope ownership is tracked independently of physical stack order.
     private final Deque<List<Quadruplet>> scopeDeclarations = new ArrayDeque<>();
     // Method calls have lexical class scope: they must not see the caller's locals.
     private final Deque<Boolean> methodScopeBoundaries = new ArrayDeque<>();
@@ -193,7 +192,6 @@ public class Memory {
         }
 
         quad.setVal(val);
-        moveToTop(quad);
     }
 
     // English alias for affecterVal
@@ -244,7 +242,17 @@ public class Memory {
             throw new TypeMismatchException(targetId, target.getType().name(), source.getType().name());
         }
         target.setVal(arrayAddress(source));
-        moveToTop(target);
+        collectGarbage();
+    }
+
+    /** Rebinds an array to an existing heap block by its JajaCode address. */
+    public void assignArrayReferenceAddress(String targetId, int address) {
+        Quadruplet target = findArray(targetId);
+        if (!heap.isAllocated(address)) {
+            throw new MemoryException("Cannot assign array '" + targetId
+                    + "' to unknown heap address " + address);
+        }
+        target.setVal(address);
         collectGarbage();
     }
 
@@ -646,6 +654,7 @@ public class Memory {
         rootDeclarations.clear();
         index.clear();
         outputLog.clear();
+        heap.clear();
     }
 
     public List<Quadruplet> getStackSnapshot() {
@@ -736,13 +745,6 @@ public class Memory {
         } else {
             scopeDeclarations.peek().add(quadruplet);
         }
-    }
-
-    private void moveToTop(Quadruplet quadruplet) {
-        removeFromStack(quadruplet);
-        removeFromIndex(quadruplet);
-        stack.addFirst(quadruplet);
-        index.computeIfAbsent(quadruplet.getId(), ignored -> new ArrayDeque<>()).addFirst(quadruplet);
     }
 
     private Quadruplet removeQuadruplet() {

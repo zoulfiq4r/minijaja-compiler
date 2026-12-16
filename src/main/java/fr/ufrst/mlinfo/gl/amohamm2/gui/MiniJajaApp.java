@@ -1,6 +1,9 @@
 package fr.ufrst.mlinfo.gl.amohamm2.gui;
 
 import fr.ufrst.mlinfo.gl.amohamm2.jajacode.JajaCodeInterpreter;
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.ExecutionComparisonResult;
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.ExecutionComparisonService;
+import fr.ufrst.mlinfo.gl.amohamm2.jajacode.MemorySnapshotComparison;
 import javafx.application.Application;
 import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.geometry.Insets;
@@ -34,6 +37,7 @@ public class MiniJajaApp extends Application {
     private final BiFunction<FileChooser, Stage, File> chooseOpenFile;
     private final BiFunction<FileChooser, Stage, File> chooseSaveFile;
     private final MiniJajaService service = new MiniJajaService();
+    private final ExecutionComparisonService comparisonService = new ExecutionComparisonService();
     private final MiniJajaDocumentWorkflow projectWorkflow = new MiniJajaDocumentWorkflow(service);
     private final TabPane editorTabs = new TabPane();
     private final TabPane bottomTabs = new TabPane();
@@ -41,6 +45,17 @@ public class MiniJajaApp extends Application {
     private final TextArea problems = outputArea();
     private final TextArea buildLog = outputArea();
     private final TextArea memoryInspector = outputArea();
+    private final TextArea jajaCodeComparisonOutput = comparisonArea("compare-jajacode-output");
+    private final TextArea jajaCodeComparisonStack = comparisonArea("compare-jajacode-stack");
+    private final TextArea jajaCodeComparisonHeap = comparisonArea("compare-jajacode-heap");
+    private final TextArea miniJajaComparisonOutput = comparisonArea("compare-minijaja-output");
+    private final TextArea miniJajaComparisonStack = comparisonArea("compare-minijaja-stack");
+    private final TextArea miniJajaComparisonHeap = comparisonArea("compare-minijaja-heap");
+    private final Label comparisonHeadline = new Label("Compare a program to see both execution results.");
+    private final Label comparisonOutputStatus = new Label("Output: —");
+    private final Label comparisonStackStatus = new Label("Stack: —");
+    private final Label comparisonHeapStatus = new Label("Heap: —");
+    private final Label comparisonDocument = new Label("Active document only");
     private final VBox problemLinks = new VBox(3);
     private ScrollPane problemLinkScroll;
     private final TextField breakpointInstruction = new TextField();
@@ -54,6 +69,7 @@ public class MiniJajaApp extends Application {
     private Timeline debugTimeline;
     private Button stopExecutionButton;
     private Task<MiniJajaDocumentWorkflow.ActionResult> executionTask;
+    private Task<ExecutionComparisonResult> comparisonTask;
     private volatile Thread executionThread;
     private final Object pendingRunOutputLock = new Object();
     private final StringBuilder pendingRunOutput = new StringBuilder();
@@ -126,7 +142,8 @@ public class MiniJajaApp extends Application {
                 panelTab("Console", consolePanel),
                 panelTab("Problems", problemsPanel),
                 panelTab("Build Log", buildLog),
-                panelTab("Memory", memoryInspector));
+                panelTab("Memory", memoryInspector),
+                panelTab("Compare", createComparisonPanel()));
         bottomTabs.setPrefHeight(170);
 
         SplitPane center = new SplitPane(editorTabs, bottomTabs);
@@ -316,7 +333,8 @@ public class MiniJajaApp extends Application {
                 menuItem("Compile", "F6", this::compileCurrent),
                 menuItem("Run Compiled Program", "F5", this::runCompiledProgram),
                 menuItem("Show JajaCode", "Ctrl+F5", this::showJajaCode),
-                menuItem("Evaluate Expression", "Shift+F5", this::evaluateExpression));
+                menuItem("Evaluate Expression", "Shift+F5", this::evaluateExpression),
+                menuItem("Compare MiniJaja and JajaCode", "Ctrl+Shift+F5", this::compareActiveDocument));
         run.getItems().addAll(
                 new SeparatorMenuItem(),
                 menuItem("Start Debug", "F7", this::startDebug),
@@ -371,9 +389,12 @@ public class MiniJajaApp extends Application {
                 "Inspect the generated instructions for this document's compiled program.", this::showJajaCode);
         Button expressionButton = toolbarButton("Evaluate Expression",
                 "Evaluate a standalone arithmetic or logical expression.", this::evaluateExpression);
+        Button compareButton = toolbarButton("Compare",
+                "Run the active program through MiniJaja and JajaCode, then compare output and memory.",
+                this::compareActiveDocument);
         Separator separator = new Separator();
         ToolBar toolbar = new ToolBar(newButton, openButton, saveButton, separator,
-                compileButton, runButton, stopExecutionButton, showJajaCodeButton, expressionButton);
+                compileButton, runButton, stopExecutionButton, showJajaCodeButton, expressionButton, compareButton);
         toolbar.getStyleClass().add("main-toolbar");
         return toolbar;
     }
@@ -393,6 +414,49 @@ public class MiniJajaApp extends Application {
                 breakpointInstruction, toggleBreakpointButton, breakpointList);
         toolbar.getStyleClass().add("main-toolbar");
         return toolbar;
+    }
+
+    private Node createComparisonPanel() {
+        comparisonHeadline.setId("comparison-headline");
+        comparisonHeadline.getStyleClass().add("comparison-headline");
+        comparisonDocument.setId("comparison-document");
+        HBox statuses = new HBox(18, comparisonOutputStatus, comparisonStackStatus, comparisonHeapStatus);
+        statuses.getStyleClass().add("comparison-statuses");
+        VBox header = new VBox(4, comparisonHeadline, statuses, comparisonDocument);
+        header.setPadding(new Insets(8));
+
+        SplitPane sides = new SplitPane(
+                comparisonSide("JajaCode VM", jajaCodeComparisonOutput,
+                        jajaCodeComparisonStack, jajaCodeComparisonHeap),
+                comparisonSide("MiniJaja interpreter", miniJajaComparisonOutput,
+                        miniJajaComparisonStack, miniJajaComparisonHeap));
+        sides.setOrientation(javafx.geometry.Orientation.HORIZONTAL);
+        sides.setDividerPositions(0.5);
+        sides.setPadding(new Insets(4));
+        BorderPane panel = new BorderPane(sides);
+        panel.setTop(header);
+        panel.setMinHeight(190);
+        return panel;
+    }
+
+    private static VBox comparisonSide(String title, TextArea output, TextArea stack, TextArea heap) {
+        Label heading = new Label(title);
+        heading.getStyleClass().add("comparison-side-heading");
+        VBox side = new VBox(5, heading,
+                comparisonSection("Output", output, 3),
+                comparisonSection("Stack", stack, 5),
+                comparisonSection("Heap", heap, 4));
+        side.setPadding(new Insets(5));
+        side.getStyleClass().add("comparison-side");
+        return side;
+    }
+
+    private static VBox comparisonSection(String title, TextArea area, int rows) {
+        Label heading = new Label(title);
+        area.setPrefRowCount(rows);
+        VBox section = new VBox(2, heading, area);
+        VBox.setVgrow(area, Priority.ALWAYS);
+        return section;
     }
 
     private HBox createStatusBar() {
@@ -557,7 +621,7 @@ public class MiniJajaApp extends Application {
     }
 
     private void runCompiledProgram() {
-        if (executionTask != null || currentDocument().isEmpty()) return;
+        if (executionTask != null || comparisonTask != null || currentDocument().isEmpty()) return;
         List<MiniJajaService.SourceUnit> sources = currentProjectSources();
         long runId = beginStreamingExecution();
         appendConsole("[run]" + System.lineSeparator());
@@ -579,6 +643,143 @@ public class MiniJajaApp extends Application {
         executionThread.setDaemon(true);
         stopExecutionButton.setDisable(false);
         executionThread.start();
+    }
+
+    private void compareActiveDocument() {
+        EditorDocument document = currentDocument().orElse(null);
+        if (document == null || executionTask != null || comparisonTask != null) return;
+        String source = document.editor.getText();
+        if (source.isBlank()) {
+            showError(new MiniJajaException("The active document is empty."));
+            return;
+        }
+
+        comparisonHeadline.setText("Comparison is running...");
+        comparisonDocument.setText("Active document: " + document.name
+                + " (other open tabs are not included)");
+        clearComparisonDetails();
+        bottomTabs.getSelectionModel().select(4);
+        setStatus("Comparing MiniJaja and JajaCode...");
+
+        Task<ExecutionComparisonResult> task = new Task<>() {
+            @Override
+            protected ExecutionComparisonResult call() {
+                executionThread = Thread.currentThread();
+                return comparisonService.compareProgram(source);
+            }
+        };
+        comparisonTask = task;
+        task.setOnSucceeded(event -> finishComparison(task.getValue(), document.name));
+        task.setOnFailed(event -> finishComparisonFailure(task.getException()));
+        task.setOnCancelled(event -> finishComparisonCancelled());
+        executionThread = new Thread(task, "MiniJaja-execution-comparison");
+        executionThread.setDaemon(true);
+        stopExecutionButton.setDisable(false);
+        executionThread.start();
+    }
+
+    private void finishComparison(ExecutionComparisonResult result, String documentName) {
+        comparisonTask = null;
+        executionThread = null;
+        stopExecutionButton.setDisable(true);
+        renderComparison(result, documentName);
+        bottomTabs.getSelectionModel().select(4);
+        setStatus("Comparison complete");
+    }
+
+    private void finishComparisonFailure(Throwable failure) {
+        comparisonTask = null;
+        executionThread = null;
+        stopExecutionButton.setDisable(true);
+        comparisonHeadline.setText("Comparison failed");
+        setComparisonStatus(comparisonOutputStatus, "Output", "ERROR");
+        setComparisonStatus(comparisonStackStatus, "Stack", "UNAVAILABLE");
+        setComparisonStatus(comparisonHeapStatus, "Heap", "UNAVAILABLE");
+        miniJajaComparisonOutput.setText(failureMessage(failure));
+        bottomTabs.getSelectionModel().select(4);
+        setStatus("Comparison failed");
+    }
+
+    private void finishComparisonCancelled() {
+        comparisonTask = null;
+        executionThread = null;
+        stopExecutionButton.setDisable(true);
+        comparisonHeadline.setText("Comparison stopped");
+        miniJajaComparisonOutput.setText("Execution terminated by user.");
+        jajaCodeComparisonOutput.setText("Execution terminated by user.");
+        setComparisonStatus(comparisonOutputStatus, "Output", "ERROR");
+        setComparisonStatus(comparisonStackStatus, "Stack", "UNAVAILABLE");
+        setComparisonStatus(comparisonHeapStatus, "Heap", "UNAVAILABLE");
+        appendConsole("[stop] Comparison terminated by user" + System.lineSeparator());
+        setStatus("Ready");
+    }
+
+    private void renderComparison(ExecutionComparisonResult result, String documentName) {
+        boolean bothSucceeded = result.miniJajaSucceeded() && result.jajaCodeSucceeded();
+        String outputStatus = !bothSucceeded ? "ERROR"
+                : result.outputMatches() ? "MATCH" : "DIFFERENT";
+        MemorySnapshotComparison.Comparison memory = result.memoryComparison();
+        String stackStatus = !bothSucceeded ? "ERROR"
+                : memory == null ? "UNAVAILABLE" : memory.stackMatches() ? "MATCH" : "DIFFERENT";
+        String heapStatus = !bothSucceeded ? "ERROR"
+                : memory == null ? "UNAVAILABLE" : memory.heapMatches() ? "MATCH" : "DIFFERENT";
+
+        boolean hasDifferent = "DIFFERENT".equals(outputStatus) || "DIFFERENT".equals(stackStatus)
+                || "DIFFERENT".equals(heapStatus);
+        boolean hasError = "ERROR".equals(outputStatus) || "ERROR".equals(stackStatus)
+                || "ERROR".equals(heapStatus) || "UNAVAILABLE".equals(stackStatus)
+                || "UNAVAILABLE".equals(heapStatus);
+        comparisonHeadline.setText(hasError ? "Comparison: EXECUTION ERROR"
+                : hasDifferent ? "Comparison: DIFFERENCES FOUND" : "Comparison: ALL MATCH");
+        comparisonDocument.setText("Active document: " + documentName
+                + " (the MiniJaja interpreter currently runs this document only)");
+        setComparisonStatus(comparisonOutputStatus, "Output", outputStatus);
+        setComparisonStatus(comparisonStackStatus, "Stack", stackStatus);
+        setComparisonStatus(comparisonHeapStatus, "Heap", heapStatus);
+
+        jajaCodeComparisonOutput.setText(result.jajaCodeSucceeded()
+                ? displayResult(result.jajaCodeResult()) : "ERROR: " + result.jajaCodeError());
+        miniJajaComparisonOutput.setText(result.miniJajaSucceeded()
+                ? displayResult(result.miniJajaResult()) : "ERROR: " + result.miniJajaError());
+        MemorySnapshotComparison.Side jajaView = MemorySnapshotComparison.view(result.jajaCodeMemory());
+        MemorySnapshotComparison.Side miniView = MemorySnapshotComparison.view(result.miniJajaMemory());
+        jajaCodeComparisonStack.setText(jajaView.stackText());
+        jajaCodeComparisonHeap.setText(jajaView.heapText());
+        miniJajaComparisonStack.setText(miniView.stackText());
+        miniJajaComparisonHeap.setText(miniView.heapText());
+    }
+
+    private void clearComparisonDetails() {
+        jajaCodeComparisonOutput.clear();
+        jajaCodeComparisonStack.clear();
+        jajaCodeComparisonHeap.clear();
+        miniJajaComparisonOutput.clear();
+        miniJajaComparisonStack.clear();
+        miniJajaComparisonHeap.clear();
+        setComparisonStatus(comparisonOutputStatus, "Output", "—");
+        setComparisonStatus(comparisonStackStatus, "Stack", "—");
+        setComparisonStatus(comparisonHeapStatus, "Heap", "—");
+    }
+
+    private static String displayResult(Object value) {
+        String text = String.valueOf(value);
+        return text.isEmpty() ? "<empty output>" : text;
+    }
+
+    private static String failureMessage(Throwable failure) {
+        return failure == null || failure.getMessage() == null
+                ? "Unknown comparison error." : failure.getMessage();
+    }
+
+    private static void setComparisonStatus(Label label, String name, String value) {
+        label.setText(name + ": " + value);
+        label.getStyleClass().removeAll("comparison-match", "comparison-different", "comparison-error");
+        label.getStyleClass().add(switch (value) {
+            case "MATCH" -> "comparison-match";
+            case "DIFFERENT" -> "comparison-different";
+            case "ERROR", "UNAVAILABLE" -> "comparison-error";
+            default -> "comparison-neutral";
+        });
     }
 
     private long beginStreamingExecution() {
@@ -650,9 +851,11 @@ public class MiniJajaApp extends Application {
 
     private void stopExecution() {
         Task<MiniJajaDocumentWorkflow.ActionResult> running = executionTask;
+        Task<ExecutionComparisonResult> comparing = comparisonTask;
         Thread worker = executionThread;
-        if (running == null) return;
-        running.cancel(true);
+        if (running == null && comparing == null) return;
+        if (running != null) running.cancel(true);
+        if (comparing != null) comparing.cancel(true);
         if (worker != null) worker.interrupt();
     }
 
@@ -803,6 +1006,13 @@ public class MiniJajaApp extends Application {
         TextArea area = new TextArea();
         area.setEditable(false);
         area.setWrapText(false);
+        return area;
+    }
+
+    private static TextArea comparisonArea(String id) {
+        TextArea area = outputArea();
+        area.setWrapText(true);
+        area.setId(id);
         return area;
     }
 

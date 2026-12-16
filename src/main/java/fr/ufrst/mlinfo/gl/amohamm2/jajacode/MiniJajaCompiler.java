@@ -22,6 +22,8 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
     private final Map<String, Label> methodLabels = new HashMap<>();
     private final Map<String, Type> methodTypes = new HashMap<>();
     private final List<JajaCodeProgram.ClassDefinition> classDefinitions = new ArrayList<>();
+    private List<SimpleNode> currentMethodVariables = List.of();
+    private int mainEntryAddress = -1;
     private int nextLabel;
 
     /** Parses, checks, and compiles a complete class program. */
@@ -55,6 +57,8 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
         methodLabels.clear();
         methodTypes.clear();
         classDefinitions.clear();
+        currentMethodVariables = List.of();
+        mainEntryAddress = -1;
         nextLabel = 0;
     }
 
@@ -87,7 +91,7 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
             instructions.add(JajaCodeInstruction.withOperands(emission.opcode, operands));
         }
         return kind == JajaCodeProgram.Kind.PROGRAM
-                ? JajaCodeProgram.program(instructions, classDefinitions)
+                ? JajaCodeProgram.program(instructions, classDefinitions, mainEntryAddress)
                 : new JajaCodeProgram(instructions, kind);
     }
 
@@ -116,6 +120,13 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
         compileArguments(AstSupport.child(node, 1), mode);
         emit(Opcode.INVOKE, name);
         if (discardResult && methodTypes.get(name) != Type.VOID) emit(Opcode.POP);
+    }
+
+    private void emitDeclarationCleanup(int declarationCount) {
+        for (int index = 0; index < declarationCount; index++) {
+            emit(Opcode.SWAP);
+            emit(Opcode.POP);
+        }
     }
 
     @Override public Object visit(SimpleNode node, Object data) {
@@ -155,6 +166,7 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
             if (!(declaration instanceof ASTMethode)) compile(declaration, CompilationMode.CLASS_FIELD);
         }
         compile(AstSupport.child(node, 2), CompilationMode.PROGRAM);
+        emitDeclarationCleanup(declarations.size());
         emit(Opcode.JCSTOP);
 
         for (SimpleNode method : methods) {
@@ -194,6 +206,7 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
         for (SimpleNode field : fields) compile(field, CompilationMode.CLASS_FIELD);
         // The first source file supplies the project entry point; other class mains are not executed.
         compile(AstSupport.child(classes.getFirst(), 2), CompilationMode.PROGRAM);
+        emitDeclarationCleanup(fields.size() + methods.size());
         emit(Opcode.JCSTOP);
 
         for (SimpleNode method : methods) {
@@ -267,6 +280,8 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
 
     @Override
     public Object visit(ASTMethode node, Object data) {
+        List<SimpleNode> previousMethodVariables = currentMethodVariables;
+        currentMethodVariables = AstSupport.listItems(AstSupport.child(node, 3));
         List<SimpleNode> parameters = AstSupport.listItems(AstSupport.child(node, 2));
         // Callers push arguments left-to-right; the top stack value belongs to the last parameter.
         for (int index = parameters.size() - 1; index >= 0; index--) {
@@ -277,16 +292,26 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
         }
         compile(AstSupport.child(node, 3), CompilationMode.PROGRAM);
         compile(AstSupport.child(node, 4), CompilationMode.PROGRAM);
-        if (AstSupport.typeOf(AstSupport.child(node, 0)) == Type.VOID) emit(Opcode.RETURN);
+        if (AstSupport.typeOf(AstSupport.child(node, 0)) == Type.VOID) {
+            emit(Opcode.PUSH, 0);
+            emitDeclarationCleanup(currentMethodVariables.size());
+            emit(Opcode.SWAP);
+            emit(Opcode.RETURN);
+        }
+        currentMethodVariables = previousMethodVariables;
         return null;
     }
 
     @Override public Object visit(ASTMain node, Object data) {
-     emit(Opcode.MAIN);
-     compile(AstSupport.child(node, 0), mode(data));
-     compile(AstSupport.child(node, 1), mode(data));
-     return null;
- }
+        mainEntryAddress = emissions.size() + 1;
+        List<SimpleNode> mainVariables = AstSupport.listItems(AstSupport.child(node, 0));
+        compile(AstSupport.child(node, 0), mode(data));
+        compile(AstSupport.child(node, 1), mode(data));
+        emit(Opcode.PUSH, 0);
+        emitDeclarationCleanup(mainVariables.size());
+        emit(Opcode.POP);
+        return null;
+    }
     @Override public Object visit(ASTVars node, Object data) { return visit((SimpleNode) node, data); }
     @Override public Object visit(ASTEntetes node, Object data) { return null; }
     @Override public Object visit(ASTEntete node, Object data) { return null; }
@@ -301,9 +326,7 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
     @Override public Object visit(ASTAffectation node, Object data) {
         SimpleNode target = AstSupport.child(node, 0);
         SimpleNode value = AstSupport.child(node, 1);
-        if (target instanceof ASTIdent && value instanceof ASTIdent) {
-            emit(Opcode.MOVE, AstSupport.identifier(target), AstSupport.identifier(value));
-        } else if (target instanceof ASTTab) {
+        if (target instanceof ASTTab) {
             compile(AstSupport.child(target, 1), mode(data));
             compile(value, mode(data));
             emit(Opcode.ASTORE, AstSupport.identifier(AstSupport.child(target, 0)));
@@ -338,7 +361,13 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
         return null;
     }
     @Override public Object visit(ASTAppelI node, Object data) { compileCall(node, mode(data), true); return null; }
-    @Override public Object visit(ASTRetour node, Object data) { compile(AstSupport.child(node, 0), mode(data)); emit(Opcode.RETURN); return null; }
+    @Override public Object visit(ASTRetour node, Object data) {
+        compile(AstSupport.child(node, 0), mode(data));
+        emitDeclarationCleanup(currentMethodVariables.size());
+        emit(Opcode.SWAP);
+        emit(Opcode.RETURN);
+        return null;
+    }
     @Override public Object visit(ASTEcrire node, Object data) { compile(AstSupport.child(node, 0), mode(data)); emit(Opcode.WRITE); return null; }
     @Override public Object visit(ASTEcrireln node, Object data) { compile(AstSupport.child(node, 0), mode(data)); emit(Opcode.WRITELN); return null; }
 
@@ -347,6 +376,7 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
         CompilationMode mode = mode(data);
         Label otherwise = label("if_else");
         compile(AstSupport.child(node, 0), mode);
+        emit(Opcode.NOT);
         emit(Opcode.IF, otherwise);
         compile(AstSupport.child(node, 1), mode);
         if (node.jjtGetNumChildren() == 2) mark(otherwise);
@@ -367,6 +397,7 @@ public final class MiniJajaCompiler implements MiniJajaParserVisitor {
         Label after = label("while_end");
         mark(condition);
         compile(AstSupport.child(node, 0), mode);
+        emit(Opcode.NOT);
         emit(Opcode.IF, after);
         compile(AstSupport.child(node, 1), mode);
         emit(Opcode.GOTO, condition);
