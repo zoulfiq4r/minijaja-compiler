@@ -46,13 +46,15 @@ test-acceptance-job:
 
 sonarqube-quality-gate:
   stage: quality
+  variables:
+    GIT_DEPTH: "0"
   needs:
     - job: test-acceptance-job
       artifacts: true
   script:
     - test -n "${SONAR_TOKEN:-}" || { echo "SONAR_TOKEN must be configured in GitLab CI/CD variables."; exit 1; }
     - test -s target/artifacts/coverage/jacoco.xml
-    - mvn $MAVEN_CLI_OPTS verify sonar:sonar -Pcoverage -DskipTests -Dsonar.token="$SONAR_TOKEN" -Dsonar.qualitygate.wait=true
+    - mvn $MAVEN_CLI_OPTS verify sonar:sonar -DskipTests -Dsonar.qualitygate.wait=true
 
 deploy-snapshot:
   stage: deploy
@@ -62,7 +64,6 @@ deploy-snapshot:
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
-    - test -n "${NEXUS_USER:-}" && test -n "${NEXUS_PASS:-}" || { echo "NEXUS_USER and NEXUS_PASS must be configured in GitLab CI/CD variables."; exit 1; }
     - mvn $MAVEN_CLI_OPTS deploy -DskipTests
 
 deploy-release:
@@ -73,7 +74,6 @@ deploy-release:
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
   script:
-    - test -n "${NEXUS_USER:-}" && test -n "${NEXUS_PASS:-}" || { echo "NEXUS_USER and NEXUS_PASS must be configured in GitLab CI/CD variables."; exit 1; }
     - test -n "${GPG_PRIVATE_KEY:-}" && test -n "${GPG_PASSPHRASE:-}" && test -n "${GPG_KEYNAME:-}" || { echo "GPG_PRIVATE_KEY, GPG_PASSPHRASE, and GPG_KEYNAME must be configured in GitLab CI/CD variables."; exit 1; }
     - apt-get update && apt-get install -y --no-install-recommends gnupg && rm -rf /var/lib/apt/lists/*
     - gpg --batch --import "$GPG_PRIVATE_KEY"

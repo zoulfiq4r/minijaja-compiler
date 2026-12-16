@@ -70,13 +70,11 @@ legacy `App.main` launcher. The 90.2% subtotal leaves 55 JaCoCo method
 entries unexecuted. That count includes synthetic and fallback entries, and
 the report does not establish that each is reachable from the workbench.
 
-GitLab now publishes Surefire XML and JaCoCo artifacts and runs the scanner
-in the same job that compiled and tested the project. The job checks for
-the JaCoCo XML and compiled classes before scanning. When `SONAR_TOKEN`
-is available, the scanner imports the XML and waits for the quality gate.
-The YAML and shell syntax and local report generation were verified. A
-token-enabled GitLab run is still needed to verify the server import and
-quality gate. [SonarScanner for Maven documentation](https://docs.sonarsource.com/sonarqube-server/analyzing-source-code/scanners/sonarscanner-for-maven)
+The GitLab test job publishes Surefire and JaCoCo reports. The quality job
+downloads the JaCoCo XML, rebuilds the project with tests skipped and runs
+SonarScanner for Maven. Deployment requires a passing quality gate.
+See the [SonarQube setup](docs/ci-release-setup.md#sonarqube-quality-gate)
+for the project key and required permissions.
 
 ## 2. Acceptance suites and rationales
 

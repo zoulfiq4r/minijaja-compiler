@@ -12,6 +12,9 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <javacc.trackTokens>true</javacc.trackTokens>
         <sonar.host.url>https://disc.univ-fcomte.fr/cr700-sonarqube</sonar.host.url>
+        <sonar.projectKey>projet-amv-2026-groupe-3-minijaja</sonar.projectKey>
+        <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/artifacts/coverage/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
+        <sonar.exclusions>**/target/generated-sources/**</sonar.exclusions>
         <cucumber.version>7.33.0</cucumber.version>
         <testfx.version>4.0.18</testfx.version>
     </properties>
