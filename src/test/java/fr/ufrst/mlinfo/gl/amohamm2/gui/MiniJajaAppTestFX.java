@@ -358,6 +358,21 @@ class MiniJajaAppTestFX {
     }
 
     @Test
+    void stopCancelsComparisonAndAllowsAnotherComparison(FxRobot robot) throws Exception {
+        robot.interact(() -> selectedEditor(robot).setText("class Loop { main { while (true) { }; } }"));
+        robot.push(KeyCode.CONTROL, KeyCode.SHIFT, KeyCode.F5);
+        waitForComparison(robot, "Comparison is running...");
+        robot.clickOn("#stop-execution");
+        waitForComparison(robot, "Comparison stopped");
+        assertTrue(robot.lookup("#stop-execution").queryAs(Button.class).isDisabled());
+
+        robot.interact(() -> selectedEditor(robot).setText("class Done { main { write(42); } }"));
+        robot.push(KeyCode.CONTROL, KeyCode.SHIFT, KeyCode.F5);
+        waitForComparison(robot, "Comparison: ALL MATCH");
+        assertEquals("42", output(robot, "compare-jajacode-output"));
+    }
+
+    @Test
     void stopTerminatesInfiniteProgramAndReturnsToReady(FxRobot robot) throws Exception {
         replaceEditor(robot, "class Infinite { main { while (true) { writeln(1); }; } }");
         robot.clickOn("Compile");

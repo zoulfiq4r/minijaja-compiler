@@ -70,7 +70,6 @@ public class MiniJajaApp extends Application {
     private Button stopExecutionButton;
     private Task<MiniJajaDocumentWorkflow.ActionResult> executionTask;
     private Task<ExecutionComparisonResult> comparisonTask;
-    private volatile Thread executionThread;
     private final Object pendingRunOutputLock = new Object();
     private final StringBuilder pendingRunOutput = new StringBuilder();
     private long executionGeneration;
@@ -652,7 +651,6 @@ public class MiniJajaApp extends Application {
         Task<MiniJajaDocumentWorkflow.ActionResult> task = new Task<>() {
             @Override
             protected MiniJajaDocumentWorkflow.ActionResult call() {
-                executionThread = Thread.currentThread();
                 return projectWorkflow.executeCompiledProject(sources,
                         output -> queueExecutionOutput(runId, output));
             }
@@ -661,10 +659,7 @@ public class MiniJajaApp extends Application {
         task.setOnSucceeded(event -> finishExecution(task.getValue(), runId));
         task.setOnFailed(event -> finishExecutionFailure(task.getException(), runId));
         task.setOnCancelled(event -> finishStoppedExecution(runId));
-        executionThread = new Thread(executionTask, "MiniJaja-program-execution");
-        executionThread.setDaemon(true);
-        stopExecutionButton.setDisable(false);
-        executionThread.start();
+        startWorker(task, "MiniJaja-program-execution");
     }
 
     private void compareActiveDocument() {
@@ -686,7 +681,6 @@ public class MiniJajaApp extends Application {
         Task<ExecutionComparisonResult> task = new Task<>() {
             @Override
             protected ExecutionComparisonResult call() {
-                executionThread = Thread.currentThread();
                 return comparisonService.compareProgram(source);
             }
         };
@@ -694,15 +688,11 @@ public class MiniJajaApp extends Application {
         task.setOnSucceeded(event -> finishComparison(task.getValue(), document.name));
         task.setOnFailed(event -> finishComparisonFailure(task.getException()));
         task.setOnCancelled(event -> finishComparisonCancelled());
-        executionThread = new Thread(task, "MiniJaja-execution-comparison");
-        executionThread.setDaemon(true);
-        stopExecutionButton.setDisable(false);
-        executionThread.start();
+        startWorker(task, "MiniJaja-execution-comparison");
     }
 
     private void finishComparison(ExecutionComparisonResult result, String documentName) {
         comparisonTask = null;
-        executionThread = null;
         stopExecutionButton.setDisable(true);
         renderComparison(result, documentName);
         bottomTabs.getSelectionModel().select(4);
@@ -711,7 +701,6 @@ public class MiniJajaApp extends Application {
 
     private void finishComparisonFailure(Throwable failure) {
         comparisonTask = null;
-        executionThread = null;
         stopExecutionButton.setDisable(true);
         comparisonHeadline.setText("Comparison failed");
         setComparisonStatus(comparisonOutputStatus, "Output", "ERROR");
@@ -724,7 +713,6 @@ public class MiniJajaApp extends Application {
 
     private void finishComparisonCancelled() {
         comparisonTask = null;
-        executionThread = null;
         stopExecutionButton.setDisable(true);
         comparisonHeadline.setText("Comparison stopped");
         miniJajaComparisonOutput.setText("Execution terminated by user.");
@@ -873,20 +861,22 @@ public class MiniJajaApp extends Application {
         if (!batch.isEmpty()) appendConsole(batch);
     }
 
+    private void startWorker(Task<?> task, String name) {
+        Thread worker = new Thread(task, name);
+        worker.setDaemon(true);
+        stopExecutionButton.setDisable(false);
+        worker.start();
+    }
+
     private void stopExecution() {
-        Task<MiniJajaDocumentWorkflow.ActionResult> running = executionTask;
-        Task<ExecutionComparisonResult> comparing = comparisonTask;
-        Thread worker = executionThread;
-        if (running == null && comparing == null) return;
-        if (running != null) running.cancel(true);
-        if (comparing != null) comparing.cancel(true);
-        if (worker != null) worker.interrupt();
+        // A JavaFX Task owns its runner. cancel(true) interrupts it or prevents a pending start.
+        Task<?> active = executionTask != null ? executionTask : comparisonTask;
+        if (active != null) active.cancel(true);
     }
 
     private void finishExecution(MiniJajaDocumentWorkflow.ActionResult result, long runId) {
         finishStreamingExecution(runId);
         executionTask = null;
-        executionThread = null;
         stopExecutionButton.setDisable(true);
         if (result.successful()) {
             if (!result.text().isEmpty() && !result.text().endsWith(System.lineSeparator())) {
@@ -903,7 +893,6 @@ public class MiniJajaApp extends Application {
     private void finishExecutionFailure(Throwable failure, long runId) {
         finishStreamingExecution(runId);
         executionTask = null;
-        executionThread = null;
         stopExecutionButton.setDisable(true);
         showError(new MiniJajaException("Execution failed: "
                 + (failure == null ? "unknown error" : failure.getMessage())));
@@ -913,7 +902,6 @@ public class MiniJajaApp extends Application {
     private void finishStoppedExecution(long runId) {
         finishStreamingExecution(runId);
         executionTask = null;
-        executionThread = null;
         stopExecutionButton.setDisable(true);
         appendConsole("[stop] Execution terminated by user" + System.lineSeparator());
         setStatus("Ready");
