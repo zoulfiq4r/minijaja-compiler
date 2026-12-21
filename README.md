@@ -1,3 +1,10 @@
+![Java](https://img.shields.io/badge/Java-ED8B00?style=flat&logo=openjdk&logoColor=white)
+![Maven](https://img.shields.io/badge/Maven-C71A36?style=flat&logo=apachemaven&logoColor=white)
+![JavaFX](https://img.shields.io/badge/JavaFX-Workbench-blue?style=flat)
+![Tests](https://img.shields.io/badge/Tests-284%20passing-brightgreen?style=flat)
+![Coverage](https://img.shields.io/badge/JaCoCo-93.43%25-success?style=flat)
+![CI](https://img.shields.io/badge/GitLab_CI-SonarQube-FC6D26?style=flat&logo=gitlab&logoColor=white)
+
 # MiniJaja and JajaCode — Groupe 3
 
 JavaFX workbench, AST interpreter, compiler, and stack-based virtual machine for **MiniJaja** and **JajaCode** (Master 1 Software & System Engineering, Université Marie et Louis Pasteur). It supports direct AST interpretation, compilation to JajaCode, breakpoint/step debugging, memory snapshots, and side-by-side equivalence verification.
