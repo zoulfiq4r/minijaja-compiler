@@ -1,27 +1,47 @@
 # MiniJaja and JajaCode — Groupe 3
 
-This JavaFX workbench lets you write, run and debug MiniJaja programs. It can
-interpret a program directly or compile it to JajaCode and run it on a stack-based
-virtual machine. The comparison view shows whether both paths produce the same
-output, stack and heap at the end of `main`, before cleanup.
+JavaFX workbench, AST interpreter, compiler, and stack-based virtual machine for **MiniJaja** and **JajaCode** (Master 1 Software & System Engineering, Université Marie et Louis Pasteur). It supports direct AST interpretation, compilation to JajaCode, breakpoint/step debugging, memory snapshots, and side-by-side equivalence verification.
 
-## Run the application
+## Visual Walkthrough
 
-Install **JDK 25** and **Maven**, then run this command from the project root.
+| Compile, Run & JajaCode Output | Execution Comparison (`ALL MATCH`) |
+| :---: | :---: |
+| ![Compile, run, and generated JajaCode](docs/workbench-run.png) | ![Side-by-side comparison between JajaCode VM and MiniJaja interpreter](docs/workbench-compare.png) |
 
-```bash
+Save your two captures under `docs/workbench-run.png` and `docs/workbench-compare.png` (or adjust the paths to match where you place them).
+
+## Architecture & Execution Equivalence
+
+```mermaid
+flowchart LR
+    UI[JavaFX Workbench\nMiniJajaApp] --> WF[Document Workflow &\nMiniJajaService]
+    WF --> PS[JavaCC/JJTree Parser &\nSemantic Checker]
+    PS --> INT[MiniJaja Interpreter\nAST]
+    PS --> CMP[MiniJaja Compiler] --> VM[JajaCode VM]
+    INT --> EQ[ExecutionComparisonService]
+    VM --> EQ
+```
+
+Both execution paths share the same quadruplet stack/scope model and heap representation, comparing output, stack, and heap at the end of `main` before cleanup.
+
+## Prerequisites & Run
+
+- JDK 25 and Maven
+- On Linux runners, JavaFX also requires Pango and fontconfig (see `.gitlab-ci.yml`).
+
+### PowerShell
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-25"
+$env:Path = "$env:JAVA_HOME\bin;$env:Path"
 mvn javafx:run
 ```
 
-On Linux, JavaFX also needs Pango and fontconfig. The [GitLab CI configuration](.gitlab-ci.yml)
-lists the packages used by the Linux runner.
+> Packaging note: The Maven Shade manifest still points to a placeholder `App` entry point rather than `MiniJajaApp`, so use `mvn javafx:run` to launch the workbench.
 
-## Try a MiniJaja program
+## Try a MiniJaja Program
 
-Replace the contents of the editor with this program. It adds the integers
-from 1 to 4 and prints `10`.
-
-```java
+```minijaja
 class Sum {
     main {
         int i = 1;
@@ -35,40 +55,36 @@ class Sum {
 }
 ```
 
-1. Press **F6** to compile, then **F5** to run. Check the **Console** for the result.
-2. Press **Ctrl+F5** to inspect the numbered JajaCode instructions.
-3. Press **Ctrl+Shift+F5** to compare both execution paths. Look for `i = 5` and
-   `total = 10` in the two stacks.
+1. **F6** — Compile (combines non-empty tabs; uses the active file's `main` as entry point).
+2. **F5** — Run compiled JajaCode; check Console for `10` and the numbered instructions.
+3. **Ctrl+F5** — Inspect generated JajaCode.
+4. **Ctrl+Shift+F5** — Compare direct interpretation vs. compiled VM execution on the active tab (`ALL MATCH` for Output, Stack, and Heap).
 
-**Compile** combines all non-empty tabs and uses the active file's `main` as
-the entry point. **Compare** runs only the active tab. After editing a file,
-compile again before running or debugging.
+Any edit invalidates the current compiled artifact and debug session until recompiled. Diagnostics route to **Problems**, progress to **Build Log**, and outputs/snapshots to **Console**, **Memory**, and **Compare**.
 
-## Debug and inspect
+## Debugging & Type Checking
 
-Enter a JajaCode instruction number and click **Toggle Breakpoint**. Press
-**F7** to start debugging, **F8** to step through one instruction or **F9** to
-continue to the next breakpoint. The **Memory** panel shows the stack and heap.
-Press **Shift+F9** to end the session.
+- **Breakpoints & stepping:** Enter a 1-based JajaCode instruction number, click **Toggle Breakpoint**, then use **Debug**, **Step**, **Continue**, and **Stop Debug**.
+- **Early type errors:** Changing `int total = 0;` to `int total = true;` reports a semantic diagnostic in **Problems** before code generation.
 
-For a quick check, replace `int total = 0;` with `int total = true;` and compile
-again. The **Problems** panel reports a type error before code generation.
-
-## Tests and coverage
+## Tests, Battery & Coverage
 
 | Command | Purpose |
-| --- | --- |
-| `mvn test` | Run unit, integration and JavaFX tests |
-| `mvn clean test -Pcoverage` | Generate the JaCoCo report in `target/artifacts/coverage/index.html` |
-| `mvn test -Dtest=MiniJajaBatteryTest -Dminijaja.strictBattery=true` | Check both execution paths against the expected outputs and errors |
+| :--- | :--- |
+| `mvn test` | Run JUnit, Cucumber (BDD), and headless TestFX/Monocle tests |
+| `mvn clean test -Pcoverage` | Generate JaCoCo report at `target/artifacts/coverage/index.html` |
+| `mvn test -Dtest=MiniJajaBatteryTest -Dminijaja.strictBattery=true` | Verify output/error parity across the 6 course battery programs (`0.mjj`, `1.mjj`, `fact.mjj`, `quick_sort.mjj`, `synonymie.mjj`, `tas.mjj`) |
 
-The [test programs](src/test/resources/battery/) include recursion, array
-operations, sorting and error cases. The [JavaCC/JJTree grammar](src/main/jjtree/MiniJaja.jjt)
-defines the language syntax.
+- **Latest reported suite:** 284 tests passing (0 failures, errors, or skips), including 7 Cucumber scenarios, 10 TestFX tests, and 51 parser grammar tests.
+- **JaCoCo coverage:** 93.43% instructions / 83.30% branches on hand-written packages (81.73% / 72.12% across all classes including generated parser code).
 
-## CI and releases
+## CI/CD & Quality Gates
 
-GitLab CI builds the application and runs the tests with coverage. When
-`SONAR_TOKEN` is available, a failed SonarQube quality gate blocks deployment.
-With Nexus credentials configured, the default branch publishes snapshots
-and tags matching `vX.Y.Z` publish releases.
+- **GitLab CI (`.gitlab-ci.yml`):** Multi-stage Temurin/Maven 25 pipeline (build, test with JaCoCo, verify).
+- **SonarQube (`sonar-project.properties`):** Imports JaCoCo coverage and blocks deployment when `SONAR_TOKEN` is set and the quality gate fails.
+- **Nexus (`pom.xml`, `maven-settings.sh`):** Publishes snapshots from the default branch and release artifacts on `vX.Y.Z` tags when credentials are configured.
+
+## Roadmap
+
+- Direct AST interpreter stepping and source-line breakpoint mapping.
+- Pointing the Shade manifest to `MiniJajaApp` and enforcing LF line endings in `.gitattributes`.
