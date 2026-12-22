@@ -9,13 +9,13 @@
 
 JavaFX workbench, AST interpreter, compiler, and stack-based virtual machine for **MiniJaja** and **JajaCode** (Master 1 Software & System Engineering, Université Marie et Louis Pasteur). It supports direct AST interpretation, compilation to JajaCode, breakpoint/step debugging, memory snapshots, and side-by-side equivalence verification.
 
+**Team contribution:** This five-person project was developed collaboratively. We shared and rotated work across the compiler, interpreter/VM, JavaFX workbench, debugging, and tests rather than assigning fixed ownership by component.
+
 ## Visual Walkthrough
 
 | Compile, Run & JajaCode Output | Execution Comparison (`ALL MATCH`) |
 | :---: | :---: |
 | ![Compile, run, and generated JajaCode](docs/workbench-run.png) | ![Side-by-side comparison between JajaCode VM and MiniJaja interpreter](docs/workbench-compare.png) |
-
-Save your two captures under `docs/workbench-run.png` and `docs/workbench-compare.png` (or adjust the paths to match where you place them).
 
 ## Architecture & Execution Equivalence
 
